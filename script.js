@@ -495,7 +495,7 @@ function handleSubmit(url) {
     if (!/^https?:\/\//i.test(input)) {
         input = input.includes('.') && !input.includes(' ')
             ? `https://${input}`
-            : `https://search.brave.com/search?q=${encodeURIComponent(input)}`;
+            : `https://www.google.com/search?q=${encodeURIComponent(input)}`;
     }
 
     tab.loading = true;
