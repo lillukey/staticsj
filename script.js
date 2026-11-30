@@ -236,7 +236,9 @@ async function initializeBrowser() {
         const tab = getActiveTab();
         if (tab) {
             tab.loading = false;
+            clearTimeout(tab.navigationTimeout);
             showIframeLoading(false);
+            updateTabsUI();
         }
     };
 
@@ -276,19 +278,7 @@ function createTab(makeActive = true) {
         tab.url = e.url;
         tab.loading = true;
         tab.loadStartTime = Date.now();
-        clearTimeout(tab.navigationTimeout);
-        tab.navigationTimeout = setTimeout(() => {
-            if (!tab.loading) return;
-            tab.loading = false;
-            if (tab.id === activeTabId) {
-                showIframeLoading(false);
-                const error = document.getElementById("error");
-                const message = document.getElementById("error-message");
-                if (message) message.textContent = "This page is taking too long to respond. The connection service may be unavailable. Check the browser's connection status and try again.";
-                if (error) error.style.display = "flex";
-            }
-            updateTabsUI();
-        }, 20000);
+        startNavigationTimeout(tab);
 
         if (tab.id === activeTabId) {
             showIframeLoading(true, tab.url);
@@ -346,6 +336,22 @@ function createTab(makeActive = true) {
     document.getElementById("iframe-container").appendChild(frame.frame);
     if (makeActive) switchTab(tab.id);
     return tab;
+}
+
+function startNavigationTimeout(tab) {
+    clearTimeout(tab.navigationTimeout);
+    tab.navigationTimeout = setTimeout(() => {
+        if (!tab.loading) return;
+        tab.loading = false;
+        if (tab.id === activeTabId) {
+            showIframeLoading(false);
+            const error = document.getElementById("error");
+            const message = document.getElementById("error-message");
+            if (message) message.textContent = "This page is taking too long to respond. The connection service may be unavailable. Check the browser's connection status and try again.";
+            if (error) error.style.display = "flex";
+        }
+        updateTabsUI();
+    }, 20000);
 }
 
 function showIframeLoading(show, url = '') {
@@ -454,6 +460,8 @@ function handleSubmit(url) {
     }
     
     tab.loading = true;
+    tab.loadStartTime = Date.now();
+    startNavigationTimeout(tab);
     showIframeLoading(true, input);
     updateLoadingBar(tab, 10);
     try {
