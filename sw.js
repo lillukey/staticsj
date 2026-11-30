@@ -54,24 +54,7 @@ const ADBLOCK = {
 
 function isAdBlocked(url) {
     const value = String(url).toLowerCase();
-    return ADBLOCK.blocked.some(pattern => {
-        const escaped = pattern.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\function isAdBlocked(url) {
-    const urlStr = url.toString();
-    for (const pattern of ADBLOCK.blocked) {
-        let regexPattern = pattern
-            .replace(/\*/g, '.*')
-            .replace(/\./g, '\\.')
-            .replace(/\?/g, '\\?');
-        const regex = new RegExp('^' + regexPattern + '$', 'i');
-        if (regex.test(urlStr)) {
-            return true;
-        }
-    }
-    return false;
-}");
-        const expression = new RegExp(escaped.replace(/\\\*/g, ".*"));
-        return expression.test(value);
-    });
+    return ADBLOCK.blocked.some(pattern => value.includes(pattern.toLowerCase()));
 }
 
 const swPath = self.location.pathname;
