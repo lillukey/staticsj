@@ -714,8 +714,18 @@ async function checkHashParameters() {
 // =====================================================
 // MAIN INITIALIZATION
 // =====================================================
+// Wake the Render server in the background as soon as the page opens
+function wakeWispServer(wsUrl) {
+    try {
+        const u = new URL(wsUrl);
+        u.protocol = 'https:';
+        u.pathname = '/';
+        fetch(u.href, { mode: 'no-cors' }).catch(() => {});
+    } catch {}
+}
 document.addEventListener('DOMContentLoaded', async function () {
     try {
+        wakeWispServer(localStorage.getItem("proxServer") ?? DEFAULT_WISP);
         await initializeWithBestServer();
         await getSharedScramjet();
 
