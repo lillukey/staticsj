@@ -37,7 +37,10 @@ const getStoredWisps = () => {
 function getAllWispServers() {
     return [...WISP_SERVERS, ...getStoredWisps()];
 }
-
+// Servers that auto-switch is allowed to pick (skips manual-only ones)
+function getAutoSwitchServers() {
+    return getAllWispServers().filter(s => !s.manualOnly);
+}
 const getActiveTab = () => tabs.find(t => t.id === activeTabId);
 
 // Small built-in toast, used when no Notify library is loaded
@@ -107,8 +110,7 @@ async function findBestWispServer(servers, currentUrl) {
 // Proactively check and switch to best server on init
 async function initializeWithBestServer() {
     const autoswitch = localStorage.getItem('wispAutoswitch') !== 'false';
-    const allServers = getAllWispServers();
-
+    const allServers = getAutoSwitchServers();
     if (!autoswitch || allServers.length <= 1) return;
 
     const currentUrl = localStorage.getItem("proxServer") || DEFAULT_WISP;
@@ -160,7 +162,7 @@ function sendConfig(registration) {
     sw.postMessage({
         type: "config",
         wispurl: localStorage.getItem("proxServer") ?? DEFAULT_WISP,
-        servers: getAllWispServers(),
+        servers: getAutoSwitchServers(),
         autoswitch: localStorage.getItem('wispAutoswitch') !== 'false'
     });
 }
