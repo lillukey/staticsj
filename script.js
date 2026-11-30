@@ -266,7 +266,8 @@ function createTab(makeActive = true) {
         loading: false,
         favicon: null,
         skipTimeout: null,
-        loadStartTime: null
+        loadStartTime: null,
+        navigationTimeout: null
     };
 
     frame.frame.src = "NT.html";
@@ -275,6 +276,19 @@ function createTab(makeActive = true) {
         tab.url = e.url;
         tab.loading = true;
         tab.loadStartTime = Date.now();
+        clearTimeout(tab.navigationTimeout);
+        tab.navigationTimeout = setTimeout(() => {
+            if (!tab.loading) return;
+            tab.loading = false;
+            if (tab.id === activeTabId) {
+                showIframeLoading(false);
+                const error = document.getElementById("error");
+                const message = document.getElementById("error-message");
+                if (message) message.textContent = "This page is taking too long to respond. The connection service may be unavailable. Check the browser's connection status and try again.";
+                if (error) error.style.display = "flex";
+            }
+            updateTabsUI();
+        }, 20000);
 
         if (tab.id === activeTabId) {
             showIframeLoading(true, tab.url);
@@ -304,9 +318,12 @@ function createTab(makeActive = true) {
     frame.frame.addEventListener('load', () => {
         tab.loading = false;
         clearTimeout(tab.skipTimeout);
+        clearTimeout(tab.navigationTimeout);
 
         if (tab.id === activeTabId) {
             showIframeLoading(false);
+            const error = document.getElementById("error");
+            if (error) error.style.display = "none";
         }
 
         try {
@@ -339,6 +356,8 @@ function showIframeLoading(show, url = '') {
     getActiveTab()?.frame.frame.classList.toggle('loading', show);
 
     if (show) {
+        const error = document.getElementById("error");
+        if (error) error.style.display = "none";
         document.getElementById("loading-title").textContent = "Connecting";
         document.getElementById("loading-url").textContent = url || "Loading content...";
         document.getElementById("skip-btn").style.display = 'none';
@@ -371,6 +390,7 @@ function closeTab(tabId) {
 
     const tab = tabs[idx];
     clearTimeout(tab.skipTimeout);
+    clearTimeout(tab.navigationTimeout);
     
     if (tab.frame?.frame) {
         tab.frame.frame.src = 'about:blank';
@@ -436,7 +456,17 @@ function handleSubmit(url) {
     tab.loading = true;
     showIframeLoading(true, input);
     updateLoadingBar(tab, 10);
-    tab.frame.go(input);
+    try {
+        tab.frame.go(input);
+    } catch (error) {
+        tab.loading = false;
+        clearTimeout(tab.navigationTimeout);
+        showIframeLoading(false);
+        const panel = document.getElementById("error");
+        const message = document.getElementById("error-message");
+        if (message) message.textContent = String(error?.message ?? error ?? "Navigation could not be started.");
+        if (panel) panel.style.display = "flex";
+    }
 }
 
 function updateLoadingBar(tab, percent) {
