@@ -267,6 +267,7 @@ function createTab(makeActive = true) {
         url: "NT.html",
         frame,
         loading: false,
+        loadError: false,
         favicon: null,
         loadStartTime: null,
         navigationTimeout: null
@@ -297,6 +298,7 @@ function createTab(makeActive = true) {
 
     frame.frame.addEventListener('load', () => {
         tab.loading = false;
+        tab.loadError = false;
         clearTimeout(tab.navigationTimeout);
 
         if (tab.id === activeTabId) {
@@ -334,6 +336,7 @@ function startNavigationTimeout(tab) {
     tab.navigationTimeout = setTimeout(() => {
         if (!tab.loading) return;
         tab.loading = false;
+        tab.loadError = true;
         if (tab.id === activeTabId) {
             showIframeLoading(false);
             const error = document.getElementById("error");
@@ -360,7 +363,8 @@ function switchTab(tabId) {
 
     if (tab) {
         showIframeLoading(tab.loading, tab.url);
-
+        const error = document.getElementById('error');
+        if (error) error.style.display = tab.loadError ? 'flex' : 'none';
     }
 
     updateTabsUI();
@@ -372,7 +376,6 @@ function closeTab(tabId) {
     if (idx === -1) return;
 
     const tab = tabs[idx];
-    clearTimeout(tab.skipTimeout);
     clearTimeout(tab.navigationTimeout);
 
     if (tab.frame?.frame) {
@@ -450,6 +453,7 @@ function handleSubmit(url) {
     }
 
     tab.loading = true;
+    tab.loadError = false;
     tab.loadStartTime = Date.now();
     startNavigationTimeout(tab);
     updateLoadingBar(tab, 10);
