@@ -247,10 +247,18 @@ self.addEventListener("fetch", (event) => {
 
 scramjet.addEventListener("request", async (e) => {
     e.response = (async () => {
-        await configReadyPromise;
-        
-        if (!wispConfig.wispurl) {
-            return new Response("Wisp URL not configured", { status: 500 });
+        // Never leave a navigation waiting forever if the page cannot configure the worker.
+        const configTimeout = new Promise(resolve => setTimeout(() => resolve(false), 10000));
+        const configReceived = await Promise.race([
+            configReadyPromise.then(() => true),
+            configTimeout
+        ]);
+
+        if (!configReceived || !wispConfig.wispurl) {
+            return new Response(
+                "The browser connection is not ready yet. Refresh the page and try again.",
+                { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+            );
         }
 
         if (!scramjet.client) {
