@@ -656,55 +656,47 @@ document.addEventListener('DOMContentLoaded', async function () {
         
         await getSharedScramjet();
         if ('serviceWorker' in navigator) {
-            const reg = await navigator.serviceWorker.register(getBasePath() + 'sw.js', { scope: getBasePath() });
-            
-            // Do not let service-worker activation prevent the browser UI from appearing.
-            const readyRegistration = await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise((_, reject) => setTimeout(
-                    () => reject(new Error("Service worker activation timed out.")),
-                    8000
-                ))
-            ]);
-            
-            const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
-            const allServers = getAllWispServers();
-            const autoswitch = localStorage.getItem('wispAutoswitch') !== 'false';
-            
-            const swConfig = {
-                type: "config",
-                wispurl: wispUrl,
-                servers: allServers,
-                autoswitch: autoswitch
-            };
+            try {
+                const reg = await navigator.serviceWorker.register(getBasePath() + 'sw.js', { scope: getBasePath() });
+                const readyRegistration = await Promise.race([
+                    navigator.serviceWorker.ready,
+                    new Promise((_, reject) => setTimeout(
+                        () => reject(new Error("Service worker activation timed out.")),
+                        8000
+                    ))
+                ]);
 
-            // Send config to SW
-            const sendConfig = async () => {
-                const sw = reg.active || navigator.serviceWorker.controller;
-                if (sw) {
-                    console.log("Sending config to SW:", swConfig);
-                    sw.postMessage(swConfig);
-                }
-            };
+                const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
+                const swConfig = {
+                    type: "config",
+                    wispurl: wispUrl,
+                    servers: getAllWispServers(),
+                    autoswitch: localStorage.getItem('wispAutoswitch') !== 'false'
+                };
+                const sendConfig = () => {
+                    const sw = readyRegistration.active || reg.active || navigator.serviceWorker.controller;
+                    if (sw) sw.postMessage(swConfig);
+                };
 
-            // Try sending immediately, then retry if needed
-            sendConfig();
-            setTimeout(sendConfig, 500);
-            setTimeout(sendConfig, 1500);
+                sendConfig();
+                setTimeout(sendConfig, 500);
+                setTimeout(sendConfig, 1500);
 
-            navigator.serviceWorker.addEventListener('message', (event) => {
-                const { type, url, name, message } = event.data;
-                if (type === 'wispChanged') {
-                    console.log("SW reported Wisp Change:", event.data);
-                    localStorage.setItem("proxServer", url);
-                    notify('info', 'Autoswitched Proxy', `Now using ${name} because the previous server was slow or offline.`);
-                } else if (type === 'wispError') {
-                    console.error("SW reported Wisp Error:", event.data);
-                    notify('error', 'Proxy Error', message);
-                }
-            });
-
-            reg.update();
+                navigator.serviceWorker.addEventListener('message', (event) => {
+                    const { type, url, name, message } = event.data || {};
+                    if (type === 'wispChanged') {
+                        localStorage.setItem("proxServer", url);
+                        notify('info', 'Connection updated', `The configured connection changed to ${name}.`);
+                    } else if (type === 'wispError') {
+                        console.error("Service worker reported an error:", event.data);
+                        notify('error', 'Connection error', message || 'The service worker reported a connection problem.');
+                    }
+                });
+                reg.update().catch(error => console.warn("Service worker update check failed:", error));
+            } catch (serviceWorkerError) {
+                console.warn("Service worker is unavailable; the browser interface will still load:", serviceWorkerError);
+                notify('warning', 'Background service unavailable', 'The browser interface loaded, but background page loading may not work until the service worker is ready.');
+            }
         }
 
         await initializeBrowser();
