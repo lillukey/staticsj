@@ -214,14 +214,6 @@ async function initializeBrowser() {
             </div>
             <div class="loading-bar-container"><div class="loading-bar" id="loading-bar"></div></div>
             <div class="iframe-container" id="iframe-container">
-                <div id="loading" class="message-container" style="display: none;">
-                    <div class="message-content">
-                        <div class="spinner"></div>
-                        <h1 id="loading-title">Connecting</h1>
-                        <p id="loading-url">Initializing proxy...</p>
-                        <button id="skip-btn">Skip</button>
-                    </div>
-                </div>
                 <div id="error" class="message-container" style="display: none;">
                     <div class="message-content">
                         <h1>Connection Error</h1>
@@ -236,7 +228,6 @@ async function initializeBrowser() {
         fwdBtn: document.getElementById('fwd-btn'),
         reloadBtn: document.getElementById('reload-btn'),
         addrBar: document.getElementById('address-bar'),
-        skipBtn: document.getElementById('skip-btn')
     };
 
     elements.backBtn.onclick = () => getActiveTab()?.frame.back();
@@ -245,16 +236,6 @@ async function initializeBrowser() {
     document.getElementById('home-btn-nav').onclick = () => window.location.href = 'https://lillukey.github.io/staticsjv2/';
     document.getElementById('devtools-btn').onclick = toggleDevTools;
     document.getElementById('wisp-settings-btn').onclick = openSettings;
-
-    elements.skipBtn.onclick = () => {
-        const tab = getActiveTab();
-        if (tab) {
-            tab.loading = false;
-            clearTimeout(tab.navigationTimeout);
-            showIframeLoading(false);
-            updateTabsUI();
-        }
-    };
 
     elements.addrBar.onkeyup = (e) => e.key === 'Enter' && handleSubmit();
     elements.addrBar.onfocus = () => elements.addrBar.select();
@@ -287,7 +268,6 @@ function createTab(makeActive = true) {
         frame,
         loading: false,
         favicon: null,
-        skipTimeout: null,
         loadStartTime: null,
         navigationTimeout: null
     };
@@ -299,10 +279,6 @@ function createTab(makeActive = true) {
         tab.loading = true;
         tab.loadStartTime = Date.now();
         startNavigationTimeout(tab);
-
-        if (tab.id === activeTabId) {
-            showIframeLoading(true, tab.url);
-        }
 
         try {
             const urlObj = new URL(e.url);
@@ -317,17 +293,10 @@ function createTab(makeActive = true) {
         updateAddressBar();
         updateLoadingBar(tab, 10);
 
-        if (tab.skipTimeout) clearTimeout(tab.skipTimeout);
-        tab.skipTimeout = setTimeout(() => {
-            if (tab.loading && tab.id === activeTabId) {
-                document.getElementById('skip-btn')?.style.setProperty('display', 'inline-block');
-            }
-        }, 200);
     });
 
     frame.frame.addEventListener('load', () => {
         tab.loading = false;
-        clearTimeout(tab.skipTimeout);
         clearTimeout(tab.navigationTimeout);
 
         if (tab.id === activeTabId) {
@@ -373,22 +342,13 @@ function startNavigationTimeout(tab) {
             if (error) error.style.display = "flex";
         }
         updateTabsUI();
-    }, 20000);
+    }, 30000);
 }
 
-function showIframeLoading(show, url = '') {
-    const loader = document.getElementById("loading");
-    if (!loader) return;
-
-    loader.style.display = show ? "flex" : "none";
-    getActiveTab()?.frame.frame.classList.toggle('loading', show);
-
+function showIframeLoading(show) {
     if (show) {
         const error = document.getElementById("error");
         if (error) error.style.display = "none";
-        document.getElementById("loading-title").textContent = "Connecting";
-        document.getElementById("loading-url").textContent = url || "Loading content...";
-        document.getElementById("skip-btn").style.display = 'none';
     }
 }
 
@@ -401,11 +361,6 @@ function switchTab(tabId) {
     if (tab) {
         showIframeLoading(tab.loading, tab.url);
 
-        const skipBtn = document.getElementById('skip-btn');
-        if (tab.loading && tab.loadStartTime && skipBtn) {
-            const elapsed = Date.now() - tab.loadStartTime;
-            if (elapsed > 3000) skipBtn.style.display = 'inline-block';
-        }
     }
 
     updateTabsUI();
@@ -444,11 +399,7 @@ function updateTabsUI() {
         const el = document.createElement("div");
         el.className = `tab ${tab.id === activeTabId ? "active" : ""}`;
 
-        if (tab.loading) {
-            const spinner = document.createElement("div");
-            spinner.className = "tab-spinner";
-            el.appendChild(spinner);
-        } else if (tab.favicon) {
+        if (tab.favicon) {
             const img = document.createElement("img");
             img.src = tab.favicon;
             img.className = "tab-favicon";
@@ -501,7 +452,6 @@ function handleSubmit(url) {
     tab.loading = true;
     tab.loadStartTime = Date.now();
     startNavigationTimeout(tab);
-    showIframeLoading(true, input);
     updateLoadingBar(tab, 10);
     try {
         tab.frame.go(input);
