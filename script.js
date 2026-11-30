@@ -104,12 +104,8 @@ async function initializeWithBestServer() {
 // =====================================================
 // BROWSER STATE
 // =====================================================
-const BareMux = window.BareMux ?? { BareMuxConnection: class { setTransport() {} } };
-
-// SINGLETON: Shared resources for all tabs (prevents connection exhaustion)
+// Shared Scramjet controller used by browser tabs.
 let sharedScramjet = null;
-let sharedConnection = null;
-let sharedConnectionReady = false;
 
 let tabs = [];
 let activeTabId = null;
@@ -181,21 +177,6 @@ async function getSharedScramjet() {
     }
     
     return sharedScramjet;
-}
-
-async function getSharedConnection() {
-    if (sharedConnectionReady) return sharedConnection;
-
-    const basePath = getBasePath();
-    const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
-    
-    sharedConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-    await sharedConnection.setTransport(
-        "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-        [{ wisp: wispUrl }]
-    );
-    sharedConnectionReady = true;
-    return sharedConnection;
 }
 
 async function initializeBrowser() {
@@ -674,8 +655,6 @@ document.addEventListener('DOMContentLoaded', async function () {
         await initializeWithBestServer();
         
         await getSharedScramjet();
-        await getSharedConnection();
-
         if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.register(getBasePath() + 'sw.js', { scope: getBasePath() });
             
@@ -725,5 +704,20 @@ document.addEventListener('DOMContentLoaded', async function () {
         await initializeBrowser();
     } catch (err) {
         console.error("Initialization error:", err);
+        const root = document.getElementById("app");
+        if (root) {
+            root.replaceChildren();
+            const panel = document.createElement("section");
+            panel.setAttribute("role", "alert");
+            panel.style.cssText = "max-width:560px;margin:12vh auto;padding:24px;font:14px/1.6 system-ui,sans-serif;color:#202124;background:#fff;border:1px solid #dadce0;border-radius:12px";
+            const heading = document.createElement("h1");
+            heading.textContent = "The browser couldn't start";
+            heading.style.cssText = "margin:0 0 8px;font-size:20px";
+            const detail = document.createElement("p");
+            detail.textContent = String(err?.message ?? err ?? "An unknown initialization error occurred.");
+            detail.style.cssText = "margin:0;color:#5f6368;overflow-wrap:anywhere";
+            panel.append(heading, detail);
+            root.append(panel);
+        }
     }
 });
