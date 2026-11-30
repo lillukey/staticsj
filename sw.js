@@ -1,18 +1,24 @@
+// =====================================================================
+// sw.js - Scramjet service worker
+// The page (script.js) sets up the bare-mux transport; this worker only
+// makes requests through a BareClient.
+// =====================================================================
 
-const ADBLOCK = {
-    blocked: [
-  "googlevideo.com/videoplayback",
-  "youtube.com/get_video_info",
+// ---------------------------------------------------------------------
+// Ad / tracker blocking
+// Matched against the DECODED request URL, because proxied URLs carry the
+// real target percent-encoded. Entries that YouTube needs for video and
+// caption playback, and generic path words like /ads/ or /promo/, were
+// removed because they break real sites.
+// ---------------------------------------------------------------------
+const BLOCKED_PATTERNS = [
   "youtube.com/api/stats/ads",
   "youtube.com/pagead",
-  "youtube.com/api/stats",
   "youtube.com/get_midroll",
   "youtube.com/ptracking",
-  "youtube.com/youtubei/v1/player",
-  "youtube.com/s/player",
-  "youtube.com/api/timedtext",
   "facebook.com/ads",
-  "facebook.com/tr",
+  "facebook.com/tr?",
+  "facebook.com/tr/",
   "fbcdn.net/ads",
   "graph.facebook.com/ads",
   "graph.facebook.com/pixel",
@@ -36,295 +42,256 @@ const ADBLOCK = {
   "moatads.com",
   "casalemedia.com",
   "unityads.unity3d.com",
-  "/ads/",
-  "/adserver/",
-  "/banner/",
-  "/promo/",
-  "/tracking/",
-  "/beacon/",
-  "/metrics/",
   "adsafeprotected.com",
   "chartbeat.com",
   "scorecardresearch.com",
   "quantserve.com",
   "krxd.net",
   "demdex.net"
-]   
-};
+];
 
 function isAdBlocked(url) {
-    const value = String(url).toLowerCase();
-    return ADBLOCK.blocked.some(pattern => value.includes(pattern.toLowerCase()));
+  let value = String(url);
+  try { value = decodeURIComponent(value); } catch {}
+  value = value.toLowerCase();
+  return BLOCKED_PATTERNS.some(pattern => value.includes(pattern));
 }
 
+// ---------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------
 const swPath = self.location.pathname;
 const basePath = swPath.substring(0, swPath.lastIndexOf('/') + 1);
 self.basePath = self.basePath || basePath;
 
+// TIP: replace @main with a specific commit hash so a push to that repo
+// can't change your site underneath you.
 self.$scramjet = {
-    files: {
-        wasm: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.wasm.wasm",
-        sync: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.sync.js",
-    }
+  files: {
+    wasm: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.wasm.wasm",
+    sync: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.sync.js",
+  }
 };
 
 importScripts("https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.all.js");
-importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux/dist/index.js");
+// Pinned to match your local bareworker.js (v2.1.7)
+importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/index.js");
 
 const { ScramjetServiceWorker } = $scramjetLoadWorker();
 const scramjet = new ScramjetServiceWorker({
-    prefix: basePath + "scramjet/"
+  prefix: basePath + "scramjet/"
 });
 
-self.addEventListener('install', (e) => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// ---------------------------------------------------------------------
+// Helpers to talk to open pages
+// ---------------------------------------------------------------------
+function broadcast(message) {
+  return self.clients
+    .matchAll({ includeUncontrolled: true })
+    .then(clients => clients.forEach(client => client.postMessage(message)));
+}
 
-// Wisp configuration - receives from script.js via postMessage
+// Ask pages to re-send the config (the browser may have restarted this worker)
+function requestConfig() {
+  return broadcast({ type: "needConfig" });
+}
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim().then(requestConfig)));
+
+// ---------------------------------------------------------------------
+// Wisp configuration (sent by script.js via postMessage)
+// ---------------------------------------------------------------------
 let wispConfig = {
-    wispurl: null,
-    servers: [],
-    autoswitch: true
+  wispurl: null,
+  servers: [],
+  autoswitch: true
 };
 
 // Server health tracking for autoswitching
-let serverHealth = new Map();
-let currentServerStartTime = null;
+const serverHealth = new Map();
 const MAX_CONSECUTIVE_FAILURES = 2;
 const PING_TIMEOUT = 3000;
-
-let resolveConfigReady;
-const configReadyPromise = new Promise(resolve => resolveConfigReady = resolve);
+let checkTimer = null;
 
 // Ping a wisp server to check if it's responsive
-async function pingServer(url) {
-    return new Promise((resolve) => {
-        const start = Date.now();
-        try {
-            const ws = new WebSocket(url);
-            const timeout = setTimeout(() => {
-                try { ws.close(); } catch {}
-                resolve({ url, success: false, latency: null });
-            }, PING_TIMEOUT);
-
-            ws.onopen = () => {
-                clearTimeout(timeout);
-                const latency = Date.now() - start;
-                try { ws.close(); } catch {}
-                resolve({ url, success: true, latency });
-            };
-
-            ws.onerror = () => {
-                clearTimeout(timeout);
-                try { ws.close(); } catch {}
-                resolve({ url, success: false, latency: null });
-            };
-        } catch {
-            resolve({ url, success: false, latency: null });
-        }
-    });
+function pingServer(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve({ url, success: false, latency: null });
+    const start = Date.now();
+    let settled = false;
+    let ws = null;
+    const finish = (success) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try { ws && ws.close(); } catch {}
+      resolve({ url, success, latency: success ? Date.now() - start : null });
+    };
+    const timeout = setTimeout(() => finish(false), PING_TIMEOUT);
+    try {
+      ws = new WebSocket(url);
+      ws.onopen = () => finish(true);
+      ws.onerror = () => finish(false);
+    } catch {
+      finish(false);
+    }
+  });
 }
 
-// Update server health status
 function updateServerHealth(url, success) {
-    const health = serverHealth.get(url) || { consecutiveFailures: 0, successes: 0, lastSuccess: 0 };
-    
-    if (success) {
-        health.consecutiveFailures = 0;
-        health.successes++;
-        health.lastSuccess = Date.now();
-    } else {
-        health.consecutiveFailures++;
-    }
-    
-    serverHealth.set(url, health);
-    return health;
+  if (!url) return null;
+  const health = serverHealth.get(url) || { consecutiveFailures: 0, successes: 0, lastSuccess: 0 };
+  if (success) {
+    health.consecutiveFailures = 0;
+    health.successes++;
+    health.lastSuccess = Date.now();
+  } else {
+    health.consecutiveFailures++;
+  }
+  serverHealth.set(url, health);
+  return health;
 }
 
+// Tell the pages to switch. The PAGE re-runs setTransport() with the new URL.
 function switchToServer(url, latency = null) {
-    if (url === wispConfig.wispurl) return;
-    
-    console.log(`SW: Switching from ${wispConfig.wispurl} to ${url}`);
-    wispConfig.wispurl = url;
-    currentServerStartTime = Date.now();
-    
-    // Notify all clients
-    self.clients.matchAll().then(clients => {
-        clients.forEach(client => {
-            client.postMessage({
-                type: 'wispChanged',
-                url: url,
-                name: wispConfig.servers.find(s => s.url === url)?.name || 'Unknown Server',
-                latency: latency
-            });
-        });
-    });
-
-    // Reset connection to force reconnection with new server
-    if (scramjet && scramjet.client) {
-        scramjet.client = null;
-    }
+  if (url === wispConfig.wispurl) return;
+  console.log(`SW: Switching from ${wispConfig.wispurl} to ${url}`);
+  wispConfig.wispurl = url;
+  broadcast({
+    type: "wispChanged",
+    url,
+    name: wispConfig.servers.find(s => s.url === url)?.name || "Unknown Server",
+    latency
+  });
 }
 
-// Proactively check server health and switch if needed
+// Check server health and switch if the current one is down
 async function proactiveServerCheck() {
-    if (!wispConfig.autoswitch || !wispConfig.servers || wispConfig.servers.length === 0) return;
+  if (!wispConfig.autoswitch || !wispConfig.servers || wispConfig.servers.length < 2) return;
 
-    const currentUrl = wispConfig.wispurl;
-    
-    // Ping all servers to get current health status
-    const results = await Promise.all(
-        wispConfig.servers.map(s => pingServer(s.url))
-    );
+  const currentUrl = wispConfig.wispurl;
+  const results = await Promise.all(wispConfig.servers.map(s => pingServer(s.url)));
+  results.forEach(r => updateServerHealth(r.url, r.success));
 
-    // Update health tracking
-    results.forEach(r => updateServerHealth(r.url, r.success));
+  const currentResult = results.find(r => r.url === currentUrl);
+  if (currentResult && !currentResult.success) {
+    const bestWorking = results
+      .filter(r => r.success && r.url !== currentUrl)
+      .sort((a, b) => a.latency - b.latency)[0];
+    if (bestWorking) switchToServer(bestWorking.url, bestWorking.latency);
+  }
+}
 
-    // If current server is bad and we have a better option, switch
-    const currentHealth = serverHealth.get(currentUrl);
-    if (currentHealth && currentHealth.consecutiveFailures > 0) {
-        const bestWorking = results
-            .filter(r => r.success && r.url !== currentUrl)
-            .sort((a, b) => a.latency - b.latency)[0];
-
-        if (bestWorking) {
-            switchToServer(bestWorking.url, bestWorking.latency);
-        }
-    }
+function scheduleServerCheck() {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(proactiveServerCheck, 500);
 }
 
 self.addEventListener("message", ({ data }) => {
-    if (!data || typeof data !== "object") return;
-    if (data.type === "config") {
-        if (data.wispurl) {
-            wispConfig.wispurl = data.wispurl;
-            console.log("SW: Received wispurl", data.wispurl);
-            currentServerStartTime = Date.now();
-        }
-        if (data.servers && data.servers.length > 0) {
-            wispConfig.servers = data.servers;
-            console.log("SW: Received servers", data.servers.length);
-            if (wispConfig.autoswitch) {
-                setTimeout(proactiveServerCheck, 500);
-            }
-        }
-        if (typeof data.autoswitch !== 'undefined') {
-            wispConfig.autoswitch = data.autoswitch;
-            if (wispConfig.autoswitch && wispConfig.servers?.length > 0) {
-                setTimeout(proactiveServerCheck, 500);
-            }
-        }
-        // Resolve config ready when we have at least wispurl
-        if (wispConfig.wispurl && resolveConfigReady) {
-            resolveConfigReady();
-            resolveConfigReady = null;
-        }
-    } else if (data.type === "ping") {
-        pingServer(wispConfig.wispurl).then(result => {
-            self.clients.matchAll().then(clients => {
-                clients.forEach(client => {
-                    client.postMessage({ type: 'pingResult', ...result });
-                });
-            });
-        });
-    }
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "config") {
+    if (data.wispurl) wispConfig.wispurl = data.wispurl;
+    if (Array.isArray(data.servers) && data.servers.length > 0) wispConfig.servers = data.servers;
+    if (typeof data.autoswitch !== "undefined") wispConfig.autoswitch = !!data.autoswitch;
+    if (wispConfig.autoswitch) scheduleServerCheck();
+  } else if (data.type === "ping") {
+    pingServer(wispConfig.wispurl).then(result => broadcast({ type: "pingResult", ...result }));
+  }
 });
 
+// ---------------------------------------------------------------------
+// Fetch handling
+// ---------------------------------------------------------------------
 self.addEventListener("fetch", (event) => {
-    event.respondWith((async () => {
-        // Check if request URL matches ad blocking patterns
-        if (isAdBlocked(event.request.url)) {
-            console.log("SW: Blocked ad request:", event.request.url);
-            return new Response(new ArrayBuffer(0), { status: 204 });
-        }
+  event.respondWith((async () => {
+    if (isAdBlocked(event.request.url)) {
+      console.log("SW: Blocked ad request:", event.request.url);
+      return new Response(new ArrayBuffer(0), { status: 204 });
+    }
 
-        await scramjet.loadConfig();
-        if (scramjet.route(event)) {
-            return scramjet.fetch(event);
-        }
-        return fetch(event.request);
-    })());
+    await scramjet.loadConfig();
+    if (scramjet.route(event)) {
+      return scramjet.fetch(event);
+    }
+    return fetch(event.request);
+  })());
 });
 
 scramjet.addEventListener("request", async (e) => {
-    e.response = (async () => {
-        // Never leave a navigation waiting forever if the page cannot configure the worker.
-        const configTimeout = new Promise(resolve => setTimeout(() => resolve(false), 10000));
-        const configReceived = await Promise.race([
-            configReadyPromise.then(() => true),
-            configTimeout
-        ]);
+  e.response = (async () => {
+    // Requests go out through the transport that the page set up in bare-mux.
+    if (!scramjet.client) scramjet.client = new BareMux.BareClient();
 
-        if (!configReceived || !wispConfig.wispurl) {
-            return new Response(
-                "The browser connection is not ready yet. Refresh the page and try again.",
-                { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
-            );
-        }
+    // If this worker was restarted and has no config, ask the page for it.
+    if (!wispConfig.wispurl) requestConfig();
 
-        if (!scramjet.client) {
-            const connection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-            await connection.setTransport("https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs", [{ wisp: wispConfig.wispurl }]);
-            scramjet.client = connection;
-        }
+    const MAX_RETRIES = 2;
+    let lastErr;
 
-        const MAX_RETRIES = 2;
-        let lastErr;
+    for (let i = 0; i <= MAX_RETRIES; i++) {
+      try {
+        return await scramjet.client.fetch(e.url, {
+          method: e.method,
+          body: e.body,
+          headers: e.requestHeaders,
+          credentials: "include",
+          mode: e.mode === "cors" ? e.mode : "same-origin",
+          cache: e.cache,
+          redirect: "manual",
+          duplex: "half",
+        });
+      } catch (err) {
+        lastErr = err;
+        const errMsg = String(err?.message ?? err).toLowerCase();
+        const isRetryable = errMsg.includes("connect") ||
+          errMsg.includes("eof") ||
+          errMsg.includes("handshake") ||
+          errMsg.includes("reset");
 
-        for (let i = 0; i <= MAX_RETRIES; i++) {
-            try {
-                return await scramjet.client.fetch(e.url, {
-                    method: e.method,
-                    body: e.body,
-                    headers: e.requestHeaders,
-                    credentials: "include",
-                    mode: e.mode === "cors" ? e.mode : "same-origin",
-                    cache: e.cache,
-                    redirect: "manual",
-                    duplex: "half",
-                });
-            } catch (err) {
-                lastErr = err;
-                const errMsg = String(err?.message ?? err).toLowerCase();
-                const isRetryable = errMsg.includes("connect") ||
-                    errMsg.includes("eof") ||
-                    errMsg.includes("handshake") ||
-                    errMsg.includes("reset");
+        if (!isRetryable || i === MAX_RETRIES || e.method !== "GET") break;
 
-                if (!isRetryable || i === MAX_RETRIES || e.method !== 'GET') break;
+        console.warn(`Scramjet retry ${i + 1}/${MAX_RETRIES} for ${e.url} due to: ${err.message}`);
+        await new Promise(r => setTimeout(r, 500 * (i + 1)));
+      }
+    }
 
-                console.warn(`Scramjet retry ${i + 1}/${MAX_RETRIES} for ${e.url} due to: ${err.message}`);
-                await new Promise(r => setTimeout(r, 500 * (i + 1)));
+    const lastMsg = String(lastErr?.message ?? lastErr ?? "Unknown error");
+
+    // The page never set a transport (or it hasn't finished yet).
+    if (lastMsg.toLowerCase().includes("no bare clients")) {
+      return new Response(
+        "The connection isn't set up yet. Reload the page and try again.",
+        { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+      );
+    }
+
+    // Track failure and auto-switch if this server keeps failing
+    updateServerHealth(wispConfig.wispurl, false);
+
+    if (wispConfig.autoswitch && wispConfig.servers && wispConfig.servers.length > 1) {
+      const currentHealth = serverHealth.get(wispConfig.wispurl);
+      if (currentHealth && currentHealth.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        for (const server of wispConfig.servers) {
+          if (server.url === wispConfig.wispurl) continue;
+          const serverH = serverHealth.get(server.url);
+          if (!serverH || serverH.consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
+            const pingResult = await pingServer(server.url);
+            if (pingResult.success) {
+              console.log(`SW: Auto-switching to ${server.url} due to failures on current server`);
+              switchToServer(server.url, pingResult.latency);
+              break;
             }
+          }
         }
+      }
+    }
 
-        // Update server health on failure
-        updateServerHealth(wispConfig.wispurl, false);
-
-        // Check if we should switch to a different server
-        if (wispConfig.autoswitch && wispConfig.servers && wispConfig.servers.length > 1) {
-            const currentHealth = serverHealth.get(wispConfig.wispurl);
-            
-            // Only switch if server has been unstable for a while
-            if (currentHealth && currentHealth.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                // Find a working server that isn't the current one
-                for (const server of wispConfig.servers) {
-                    if (server.url === wispConfig.wispurl) continue;
-                    const serverH = serverHealth.get(server.url);
-                    // Prefer servers with no failures or fewer failures
-                    if (!serverH || serverH.consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
-                        // Ping to verify it's actually working
-                        const pingResult = await pingServer(server.url);
-                        if (pingResult.success) {
-                            console.log(`SW: Auto-switching to ${server.url} due to failures on current server`);
-                            switchToServer(server.url, pingResult.latency);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        console.error("Scramjet Final Fetch Error:", lastErr);
-        return new Response("Scramjet Fetch Error: " + String(lastErr?.message ?? lastErr ?? "Unknown error"), { status: 502 });
-    })();
+    console.error("Scramjet Final Fetch Error:", lastErr);
+    return new Response("Scramjet Fetch Error: " + lastMsg, {
+      status: 502,
+      headers: { "Content-Type": "text/plain; charset=utf-8" }
+    });
+  })();
 });
