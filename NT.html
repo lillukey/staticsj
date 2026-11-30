@@ -236,28 +236,104 @@
       <span class="shortcut-label">Add</span>
     </div>
   </div><script>
-    const $ = s => document.querySelector(s);
-    const nav = url => {
-      $('#loader').classList.add('show');
-      window.parent?.postMessage({ type: 'navigate', url }, '*');
-    };
+  const $ = s => document.querySelector(s);
+  const nav = url => {
+    $('#loader').classList.add('show');
+    window.parent?.postMessage({ type: 'navigate', url }, '*');
+  };
 
-    // Clock
-    function updateClock() {
-      const now = new Date();
-      $('#clock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-      $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  // Hide the spinner if the page is restored from the back/forward cache
+  window.addEventListener('pageshow', () => $('#loader').classList.remove('show'));
+
+  // Clock
+  function updateClock() {
+    const now = new Date();
+    $('#clock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // Search
+  $('#searchForm').onsubmit = e => {
+    e.preventDefault();
+    const q = $('#searchInput').value.trim();
+    if (q) nav($('#engine').value + encodeURIComponent(q));
+  };
+
+  // Custom shortcuts, saved in this browser
+  const SHORTCUT_KEY = 'ntShortcuts';
+  const getCustom = () => {
+    try { return JSON.parse(localStorage.getItem(SHORTCUT_KEY) ?? '[]'); }
+    catch { return []; }
+  };
+
+  function renderCustom() {
+    const grid = $('#shortcuts');
+    const addTile = $('#addShortcut');
+    grid.querySelectorAll('.shortcut.custom').forEach(n => n.remove());
+
+    getCustom().forEach(url => {
+      const tile = document.createElement('a');
+      tile.className = 'shortcut custom';
+      tile.dataset.url = url;
+      tile.tabIndex = 0;
+
+      const icon = document.createElement('div');
+      icon.className = 'shortcut-icon';
+      const glyph = document.createElement('i');
+      glyph.className = 'fa-solid fa-globe';
+      icon.appendChild(glyph);
+
+      const label = document.createElement('span');
+      label.className = 'shortcut-label';
+      try { label.textContent = new URL(url).hostname.replace(/^www\./, ''); }
+      catch { label.textContent = url; }
+
+      tile.append(icon, label);
+      grid.insertBefore(tile, addTile);
+    });
+  }
+
+  function addShortcut() {
+    let url = prompt('Website address (for example: example.com)');
+    if (!url) return;
+    url = url.trim();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      url = parsed.href;
+    } catch { return; }
+
+    const list = getCustom();
+    if (!list.includes(url)) {
+      list.push(url);
+      localStorage.setItem(SHORTCUT_KEY, JSON.stringify(list));
     }
-    updateClock();
-    setInterval(updateClock, 1000);
+    renderCustom();
+  }
 
-    // Search
-    $('#searchForm').onsubmit = e => {
-      e.preventDefault();
-      const q = $('#searchInput').value.trim();
-      if (q) nav($('#engine').value + encodeURIComponent(q));
-    };
-  </script>
+  // One handler covers the built-in tiles, custom tiles and the Add tile
+  function activate(tile) {
+    if (tile.id === 'addShortcut') return addShortcut();
+    if (tile.dataset.url) nav(tile.dataset.url);
+  }
+
+  $('#shortcuts').addEventListener('click', e => {
+    const tile = e.target.closest('.shortcut');
+    if (tile) activate(tile);
+  });
+
+  $('#shortcuts').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const tile = e.target.closest('.shortcut');
+    if (tile) { e.preventDefault(); activate(tile); }
+  });
+
+  document.querySelectorAll('.shortcut').forEach(t => { t.tabIndex = 0; });
+  renderCustom();
+</script>
 </body>
 
 </html>
