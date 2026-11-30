@@ -53,6 +53,9 @@ const ADBLOCK = {
 };
 
 function isAdBlocked(url) {
+    const value = String(url).toLowerCase();
+    return ADBLOCK.blocked.some(pattern => {
+        const escaped = pattern.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\function isAdBlocked(url) {
     const urlStr = url.toString();
     for (const pattern of ADBLOCK.blocked) {
         let regexPattern = pattern
@@ -65,6 +68,10 @@ function isAdBlocked(url) {
         }
     }
     return false;
+}");
+        const expression = new RegExp(escaped.replace(/\\\*/g, ".*"));
+        return expression.test(value);
+    });
 }
 
 const swPath = self.location.pathname;
@@ -203,6 +210,7 @@ async function proactiveServerCheck() {
 }
 
 self.addEventListener("message", ({ data }) => {
+    if (!data || typeof data !== "object") return;
     if (data.type === "config") {
         if (data.wispurl) {
             wispConfig.wispurl = data.wispurl;
@@ -285,7 +293,7 @@ scramjet.addEventListener("request", async (e) => {
                 });
             } catch (err) {
                 lastErr = err;
-                const errMsg = err.message.toLowerCase();
+                const errMsg = String(err?.message ?? err).toLowerCase();
                 const isRetryable = errMsg.includes("connect") ||
                     errMsg.includes("eof") ||
                     errMsg.includes("handshake") ||
@@ -326,6 +334,6 @@ scramjet.addEventListener("request", async (e) => {
         }
 
         console.error("Scramjet Final Fetch Error:", lastErr);
-        return new Response("Scramjet Fetch Error: " + lastErr.message, { status: 502 });
+        return new Response("Scramjet Fetch Error: " + String(lastErr?.message ?? lastErr ?? "Unknown error"), { status: 502 });
     })();
 });
