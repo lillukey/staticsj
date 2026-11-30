@@ -3,8 +3,10 @@
 
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>New Tab</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
   <style>
     * {
       box-sizing: border-box;
@@ -12,136 +14,96 @@
       padding: 0;
     }
 
+    html,
     body {
-      font-family: 'Inter', system-ui, sans-serif;
-      background: #0a0a0a;
-      color: #e4e4e7;
-      min-height: 100vh;
+      height: 100%;
+    }
+
+    body {
+      font-family: Roboto, Arial, sans-serif;
+      background: #ffffff;
+      color: #202124;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 40px 20px;
+      padding: 24px 20px 12vh;
     }
 
     .clock {
-      font-size: 4rem;
-      font-weight: 600;
-      letter-spacing: -2px;
-      margin-bottom: 8px;
-      color: #ffffff;
+      font-size: 4.5rem;
+      font-weight: 400;
+      letter-spacing: -1px;
+      color: #202124;
+      margin-bottom: 4px;
     }
 
     .date {
       font-size: 14px;
-      color: #71717a;
+      color: #5f6368;
       margin-bottom: 32px;
     }
 
     .search-box {
       display: flex;
       align-items: center;
-      gap: 8px;
-      background: #0f0f0f;
-      border: 1px solid #1f1f1f;
-      border-radius: 12px;
-      padding: 12px 16px;
+      gap: 12px;
       width: 100%;
-      max-width: 500px;
-      margin-bottom: 40px;
+      max-width: 584px;
+      height: 46px;
+      padding: 0 8px 0 18px;
+      background: #ffffff;
+      border: 1px solid #dfe1e5;
+      border-radius: 24px;
+      transition: box-shadow 0.15s, border-color 0.15s;
+    }
+
+    .search-box:hover,
+    .search-box:focus-within {
+      border-color: transparent;
+      box-shadow: 0 1px 6px rgba(32, 33, 36, 0.28);
     }
 
     .search-box i {
-      color: #71717a;
-      font-size: 14px;
+      color: #9aa0a6;
+      font-size: 15px;
     }
 
     .search-box input {
       flex: 1;
+      min-width: 0;
       background: transparent;
       border: none;
       outline: none;
-      color: #e4e4e7;
-      font-size: 14px;
+      color: #202124;
+      font-size: 16px;
       font-family: inherit;
     }
 
     .search-box input::placeholder {
-      color: #52525b;
+      color: #80868b;
     }
 
     .search-box select {
-      background: #1a1a1a;
+      background: transparent;
       border: none;
       border-radius: 6px;
-      color: #71717a;
-      padding: 6px 10px;
-      font-size: 12px;
+      color: #5f6368;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: inherit;
       cursor: pointer;
       outline: none;
     }
 
-    .shortcuts {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 16px;
-      max-width: 500px;
-      width: 100%;
+    .search-box select:hover {
+      background: #f1f3f4;
     }
 
-    .shortcut {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      text-decoration: none;
-      cursor: pointer;
-    }
-
-    .shortcut-icon {
-      width: 52px;
-      height: 52px;
-      background: #0f0f0f;
-      border: 1px solid #1f1f1f;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s;
-    }
-
-    .shortcut:hover .shortcut-icon {
-      background: #1a1a1a;
-      transform: translateY(-2px);
-    }
-
-    .shortcut-icon img {
-      width: 22px;
-      height: 22px;
-      filter: brightness(0) invert(0.7);
-    }
-
-    .shortcut-icon i {
-      font-size: 20px;
-      color: #71717a;
-    }
-
-    .shortcut-label {
-      font-size: 11px;
-      color: #71717a;
-      text-align: center;
-      max-width: 60px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .shortcut:hover .shortcut-label {
-      color: #e4e4e7;
-    }.loader {
+    .loader {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       display: none;
       align-items: center;
       justify-content: center;
@@ -155,8 +117,8 @@
     .spinner {
       width: 32px;
       height: 32px;
-      border: 2px solid #1f1f1f;
-      border-top-color: #ffffff;
+      border: 3px solid #e8eaed;
+      border-top-color: #1a73e8;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
@@ -164,6 +126,12 @@
     @keyframes spin {
       to {
         transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 560px) {
+      .clock {
+        font-size: 3.2rem;
       }
     }
   </style>
@@ -179,161 +147,42 @@
 
   <form class="search-box" id="searchForm">
     <i class="fa-solid fa-magnifying-glass"></i>
-    <input type="text" id="searchInput" placeholder="Search the web..." autocomplete="off">
-    <select id="engine">
-      <option value="https://search.brave.com/search?q=">Brave</option>
+    <input type="text" id="searchInput" placeholder="Search Google or type a URL" autocomplete="off" aria-label="Search">
+    <select id="engine" aria-label="Search engine">
+      <option value="https://www.google.com/search?q=" selected>Google</option>
       <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
-      <option value="https://www.google.com/search?q=">Google</option>
+      <option value="https://search.brave.com/search?q=">Brave</option>
     </select>
   </form>
 
-  <div class="shortcuts" id="shortcuts">
-    <a class="shortcut" data-url="https://youtube.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/youtube.svg">
-      </div>
-      <span class="shortcut-label">YouTube</span>
-    </a>
-    <a class="shortcut" data-url="https://github.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/github.svg">
-      </div>
-      <span class="shortcut-label">GitHub</span>
-    </a>
-    <a class="shortcut" data-url="https://discord.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/discord.svg">
-      </div>
-      <span class="shortcut-label">Discord</span>
-    </a>
-    <a class="shortcut" data-url="https://twitter.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/x.svg"></div>
-      <span class="shortcut-label">Twitter</span>
-    </a>
-    <a class="shortcut" data-url="https://reddit.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/reddit.svg">
-      </div>
-      <span class="shortcut-label">Reddit</span>
-    </a>
-    <a class="shortcut" data-url="https://spotify.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/spotify.svg">
-      </div>
-      <span class="shortcut-label">Spotify</span>
-    </a>
-    <a class="shortcut" data-url="https://netflix.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/netflix.svg">
-      </div>
-      <span class="shortcut-label">Netflix</span>
-    </a>
-    <a class="shortcut" data-url="https://twitch.tv">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/twitch.svg">
-      </div>
-      <span class="shortcut-label">Twitch</span>
-    </a>
-    <a class="shortcut" data-url="https://mail.google.com">
-      <div class="shortcut-icon"><img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/gmail.svg"></div>
-      <span class="shortcut-label">Gmail</span>
-    </a>
-    <div class="shortcut" id="addShortcut">
-      <div class="shortcut-icon"><i class="fa-solid fa-plus"></i></div>
-      <span class="shortcut-label">Add</span>
-    </div>
-  </div><script>
-  const $ = s => document.querySelector(s);
-  const nav = url => {
-    $('#loader').classList.add('show');
-    window.parent?.postMessage({ type: 'navigate', url }, '*');
-  };
+  <script>
+    const $ = s => document.querySelector(s);
+    const nav = url => {
+      $('#loader').classList.add('show');
+      window.parent?.postMessage({ type: 'navigate', url }, '*');
+    };
 
-  // Hide the spinner if the page is restored from the back/forward cache
-  window.addEventListener('pageshow', () => $('#loader').classList.remove('show'));
+    // Hide the spinner if the page is restored from the back/forward cache
+    window.addEventListener('pageshow', () => $('#loader').classList.remove('show'));
 
-  // Clock
-  function updateClock() {
-    const now = new Date();
-    $('#clock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-    $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  }
-  updateClock();
-  setInterval(updateClock, 1000);
-
-  // Search
-  $('#searchForm').onsubmit = e => {
-    e.preventDefault();
-    const q = $('#searchInput').value.trim();
-    if (q) nav($('#engine').value + encodeURIComponent(q));
-  };
-
-  // Custom shortcuts, saved in this browser
-  const SHORTCUT_KEY = 'ntShortcuts';
-  const getCustom = () => {
-    try { return JSON.parse(localStorage.getItem(SHORTCUT_KEY) ?? '[]'); }
-    catch { return []; }
-  };
-
-  function renderCustom() {
-    const grid = $('#shortcuts');
-    const addTile = $('#addShortcut');
-    grid.querySelectorAll('.shortcut.custom').forEach(n => n.remove());
-
-    getCustom().forEach(url => {
-      const tile = document.createElement('a');
-      tile.className = 'shortcut custom';
-      tile.dataset.url = url;
-      tile.tabIndex = 0;
-
-      const icon = document.createElement('div');
-      icon.className = 'shortcut-icon';
-      const glyph = document.createElement('i');
-      glyph.className = 'fa-solid fa-globe';
-      icon.appendChild(glyph);
-
-      const label = document.createElement('span');
-      label.className = 'shortcut-label';
-      try { label.textContent = new URL(url).hostname.replace(/^www\./, ''); }
-      catch { label.textContent = url; }
-
-      tile.append(icon, label);
-      grid.insertBefore(tile, addTile);
-    });
-  }
-
-  function addShortcut() {
-    let url = prompt('Website address (for example: example.com)');
-    if (!url) return;
-    url = url.trim();
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
-      url = parsed.href;
-    } catch { return; }
-
-    const list = getCustom();
-    if (!list.includes(url)) {
-      list.push(url);
-      localStorage.setItem(SHORTCUT_KEY, JSON.stringify(list));
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      $('#clock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     }
-    renderCustom();
-  }
+    updateClock();
+    setInterval(updateClock, 1000);
 
-  // One handler covers the built-in tiles, custom tiles and the Add tile
-  function activate(tile) {
-    if (tile.id === 'addShortcut') return addShortcut();
-    if (tile.dataset.url) nav(tile.dataset.url);
-  }
-
-  $('#shortcuts').addEventListener('click', e => {
-    const tile = e.target.closest('.shortcut');
-    if (tile) activate(tile);
-  });
-
-  $('#shortcuts').addEventListener('keydown', e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const tile = e.target.closest('.shortcut');
-    if (tile) { e.preventDefault(); activate(tile); }
-  });
-
-  document.querySelectorAll('.shortcut').forEach(t => { t.tabIndex = 0; });
-  renderCustom();
-</script>
+    // Search: web addresses open directly, anything else is searched
+    $('#searchForm').onsubmit = e => {
+      e.preventDefault();
+      const q = $('#searchInput').value.trim();
+      if (!q) return;
+      const looksLikeUrl = /^https?:\/\/\S+$/i.test(q) || /^[^\s\/]+\.[^\s]{2,}$/.test(q);
+      nav(looksLikeUrl ? q : $('#engine').value + encodeURIComponent(q));
+    };
+  </script>
 </body>
 
 </html>
