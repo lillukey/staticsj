@@ -658,8 +658,14 @@ document.addEventListener('DOMContentLoaded', async function () {
         if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.register(getBasePath() + 'sw.js', { scope: getBasePath() });
             
-            // Wait for SW to be ready
-            await navigator.serviceWorker.ready;
+            // Do not let service-worker activation prevent the browser UI from appearing.
+            const readyRegistration = await Promise.race([
+                navigator.serviceWorker.ready,
+                new Promise((_, reject) => setTimeout(
+                    () => reject(new Error("Service worker activation timed out.")),
+                    8000
+                ))
+            ]);
             
             const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
             const allServers = getAllWispServers();
