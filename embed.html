@@ -6,20 +6,20 @@
   <meta name="theme-color" content="#ffffff">
   <title>Embedded page</title>
   <style>
-    :root { color-scheme: light; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #202124; background: #fff; }
+    :root { color-scheme: light; font-family: Roboto, Arial, sans-serif; color: #202124; background: #fff; }
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; }
-    .toolbar { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 18px; border-bottom: 1px solid #dadce0; }
-    .brand { font-size: 14px; font-weight: 600; white-space: nowrap; }
+    .toolbar { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border-bottom: 1px solid #dadce0; }
+    .brand { font-size: 14px; font-weight: 500; white-space: nowrap; }
     .address { min-width: 0; overflow: hidden; color: #5f6368; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
     .spacer { flex: 1; }
     button { border: 1px solid #dadce0; border-radius: 8px; background: #fff; color: #202124; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
     button:hover { background: #f8f9fa; }
-    #status { padding: 10px 16px; color: #5f6368; background: #f8f9fa; border-bottom: 1px solid #eee; font-size: 13px; }
+    #status { padding: 8px 16px; color: #5f6368; background: #f8f9fa; border-bottom: 1px solid #eee; font-size: 13px; }
     #frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
     #empty { max-width: 520px; margin: auto; padding: 32px 24px; text-align: center; }
-    #empty h1 { margin: 0 0 10px; font-size: 21px; }
+    #empty h1 { margin: 0 0 10px; font-size: 21px; font-weight: 500; }
     #empty p { color: #5f6368; font-size: 14px; line-height: 1.6; }
     code { padding: 2px 5px; border-radius: 4px; background: #f1f3f4; }
     [hidden] { display: none !important; }
@@ -36,10 +36,10 @@
   <div id="status" role="status">Preparing page…</div>
   <main id="empty">
     <h1>No page specified</h1>
-    <p>Provide an HTTP or HTTPS address after the hash, for example:<br><code>embed.html#https://example.com</code></p>
-    <p>This viewer uses a standard iframe. Some websites prevent embedding; those sites must be opened directly or configured by their owners to allow embedding.</p>
+    <p>Add an HTTP or HTTPS address after the hash, for example:<br><code>embed.html#https://example.com</code></p>
+    <p>The page loads through your proxy, so most sites that block normal embedding will still work.</p>
   </main>
-  <iframe id="frame" title="Embedded website" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-popups" hidden></iframe>
+  <iframe id="frame" title="Embedded website" allow="fullscreen" hidden></iframe>
   <script>
     (() => {
       const status = document.getElementById("status");
@@ -61,6 +61,9 @@
         }
       }
 
+      // Your main app, in "embed" mode (no tabs or address bar), told which site to open
+      const embedUrl = () => "index.html?embed=1&t=" + Date.now() + "#" + encodeURIComponent(target);
+
       function loadPage() {
         target = readTarget();
         if (!target) {
@@ -79,21 +82,21 @@
         address.title = target;
         reload.hidden = false;
         open.hidden = false;
-        status.textContent = "Loading embedded page…";
-        frame.src = target;
+        status.textContent = "Loading through the proxy… the first load can take up to a minute if the server is asleep.";
+        frame.src = embedUrl();
       }
 
       frame.addEventListener("load", () => {
-        status.textContent = "The page finished its initial load. If it remains blank, the website may prohibit embedding.";
+        status.textContent = "Loaded.";
       });
       reload.addEventListener("click", () => {
         if (target) {
           status.textContent = "Reloading…";
-          frame.src = target;
+          frame.src = embedUrl();
         }
       });
       open.addEventListener("click", () => {
-        if (target) window.open(target, "_blank", "noopener,noreferrer");
+        if (target) window.open("index.html#" + encodeURIComponent(target), "_blank", "noopener");
       });
       window.addEventListener("hashchange", loadPage);
       loadPage();
