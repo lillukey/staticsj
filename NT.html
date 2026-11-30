@@ -138,18 +138,7 @@
 
     .shortcut:hover .shortcut-label {
       color: #e4e4e7;
-    }
-
-    .quote {
-      position: fixed;
-      bottom: 24px;
-      font-size: 13px;
-      color: #52525b;
-      max-width: 400px;
-      text-align: center;
-    }
-
-    .loader {
+    }.loader {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.9);
@@ -246,11 +235,7 @@
       <div class="shortcut-icon"><i class="fa-solid fa-plus"></i></div>
       <span class="shortcut-label">Add</span>
     </div>
-  </div>
-
-  <div class="quote" id="quote"></div>
-
-  <script>
+  </div><script>
     const $ = s => document.querySelector(s);
     const nav = url => {
       $('#loader').classList.add('show');
