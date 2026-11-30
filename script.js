@@ -2,7 +2,17 @@
 // CONFIGURATION - Gets from config.js
 // =====================================================
 const DEFAULT_WISP = window.SITE_CONFIG?.defaultWisp ?? "wss://my-wisp-iy59.onrender.com/wisp/";
-const WISP_SERVERS = [{ name: "My Wisp", url: "wss://my-wisp-iy59.onrender.com/wisp/" }];
+const WISP_SERVERS = [
+  { 
+    name: "Default Wisp", 
+    url: "wss://my-wisp-iy59.onrender.com/wisp/" 
+  },
+  { 
+    name: "Cloudflare (backup)", 
+    url: "wss://worker.lucas0li0825.workers.dev/wisp/", 
+    manualOnly: true 
+  }
+];
 const TRANSPORT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs";
 
 // Initialize default proxy server if not set
