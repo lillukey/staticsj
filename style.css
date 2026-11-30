@@ -28,16 +28,16 @@ input.bar::placeholder{color:var(--muted)}
 .iframe-container{position:relative;flex:1;min-height:0;background:#fff}
 .iframe-container iframe{position:absolute;width:100%;height:100%;border:0;background:#fff}
 .iframe-container iframe.hidden{display:none}
-.iframe-container iframe.loading{filter:blur(8px);transition:filter .25s}
+
 .message-container{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);text-align:center}
 .message-content{max-width:440px;padding:24px}
 .message-content h1{margin:0 0 10px;font-size:20px;font-weight:500;color:var(--text)}
 .message-content p{margin:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.spinner,.tab-spinner{width:28px;height:28px;border:3px solid #e8eaed;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
-.spinner{margin:0 auto 18px}
-.tab-spinner{width:14px;height:14px;border-width:2px;flex-shrink:0}
-#skip-btn{display:none;margin-top:18px;padding:9px 18px;border:1px solid var(--border);border-radius:20px;background:#fff;color:var(--blue);cursor:pointer}
-#skip-btn:hover{background:#f8faff}
+
+
+
+
+
 @keyframes spin{to{transform:rotate(360deg)}}
 .wisp-settings-modal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(32,33,36,.35)}
 .wisp-settings-modal.hidden{display:none}
