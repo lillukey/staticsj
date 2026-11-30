@@ -493,15 +493,30 @@ function updateLoadingBar(tab, percent) {
 // =====================================================
 // SETTINGS & WISP
 // =====================================================
+let statusTimer = null;
+
+function refreshStatuses() {
+    document.querySelectorAll('#server-list .wisp-option[data-url]').forEach(item => {
+        checkServerHealth(item.dataset.url, item);
+    });
+}
+
+function closeSettings() {
+    document.getElementById('wisp-settings-modal').classList.add('hidden');
+    clearInterval(statusTimer);
+    statusTimer = null;
+}
 function openSettings() {
     const modal = document.getElementById('wisp-settings-modal');
     modal.classList.remove('hidden');
 
-    document.getElementById('close-wisp-modal').onclick = () => modal.classList.add('hidden');
+    document.getElementById('close-wisp-modal').onclick = closeSettings;
     document.getElementById('save-custom-wisp').onclick = saveCustomWisp;
+    modal.onclick = (e) => { if (e.target === modal) closeSettings(); };
 
-    modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
     renderServerList();
+    clearInterval(statusTimer);
+    statusTimer = setInterval(refreshStatuses, 10000);
 }
 
 // Built with the DOM (textContent + listeners) so server names/URLs can't inject HTML or JS
@@ -518,6 +533,7 @@ function renderServerList() {
 
         const item = document.createElement('div');
         item.className = `wisp-option ${isActive ? 'active' : ''}`;
+        item.dataset.url = server.url;
 
         const header = document.createElement('div');
         header.className = 'wisp-option-header';
@@ -635,6 +651,7 @@ function checkServerHealth(url, element) {
     const finish = (ok) => {
         if (settled) return;
         settled = true;
+        dot.classList.remove('status-success', 'status-error');
         clearTimeout(timer);
         try { ws && ws.close(); } catch {}
         if (ok) {
