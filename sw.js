@@ -56,10 +56,10 @@ function isAdBlocked(url) {
 
   // Scramjet URLs can contain the target URL encoded inside the proxy path.
   // Use the final embedded URL, and deliberately ignore its query string.
-  const candidates = [...value.matchAll(/https?:\\/\\/([^/?#\\s"'<>]+)([^?#\\s"'<>]*)/gi)];
+  const candidates = [...value.matchAll(/https?:\/\/([^/?#\s"'<>]+)([^?#\s"'<>]*)/gi)];
   const candidate = candidates.length
     ? candidates[candidates.length - 1]
-    : value.match(/^https?:\\/\\/([^/?#\\s"'<>]+)([^?#\\s"'<>]*)/i);
+    : value.match(/^https?:\/\/([^/?#\s"'<>]+)([^?#\s"'<>]*)/i);
 
   if (!candidate) return false;
 
