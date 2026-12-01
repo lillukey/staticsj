@@ -468,6 +468,21 @@ function handleSubmit(url) {
             : `https://www.google.com/search?q=${encodeURIComponent(input)}`;
     }
 
+    // Use DuckDuckGo's lightweight search page when its main domain is requested.
+    try {
+        const destination = new URL(input);
+        if (
+            (destination.hostname === "duckduckgo.com" || destination.hostname === "www.duckduckgo.com") &&
+            (destination.pathname === "/" || destination.pathname === "")
+        ) {
+            destination.hostname = "lite.duckduckgo.com";
+            destination.pathname = "/lite/";
+            input = destination.href;
+        }
+    } catch (error) {
+        console.warn("Could not normalize destination URL:", error);
+    }
+
     tab.loading = true;
     tab.loadError = false;
     tab.loadStartTime = Date.now();
