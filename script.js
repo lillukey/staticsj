@@ -298,7 +298,7 @@ function createTab(makeActive = true) {
         navigationTimeout: null
     };
 
-    frame.frame.src = "NT.html";
+    frame.frame.src = getBasePath() + "NT.html?v=20261201-02";
 
     frame.addEventListener("urlchange", (e) => {
         tab.isNewTab = false;
@@ -481,11 +481,25 @@ function handleSubmit(url) {
             : `${localStorage.getItem("searchEngine") || "https://www.google.com/search?q="}${encodeURIComponent(input)}`;
     }
 
+    // Reflect the normalized destination immediately; waiting for urlchange
+    // leaves the raw search text in the address bar while a request is pending.
+    tab.url = input;
+    try {
+        const destination = new URL(input);
+        tab.title = destination.hostname;
+        tab.favicon = `https://www.google.com/s2/favicons?domain=${destination.hostname}&sz=32`;
+    } catch {
+        tab.title = "Loading";
+        tab.favicon = null;
+    }
     tab.loading = true;
     tab.loadError = false;
     tab.loadStartTime = Date.now();
     startNavigationTimeout(tab);
+    updateTabsUI();
+    updateAddressBar();
     updateLoadingBar(tab, 10);
+    console.info("[StatSJ navigation]", input);
     try {
         tab.frame.go(input);
     } catch (error) {
@@ -758,7 +772,10 @@ document.addEventListener('DOMContentLoaded', async function () {
         // 2) Register the service worker and send it its config
         if ('serviceWorker' in navigator) {
             try {
-                swRegistration = await navigator.serviceWorker.register(getBasePath() + 'sw.js', { scope: getBasePath() });
+                swRegistration = await navigator.serviceWorker.register(
+                    getBasePath() + 'sw.js?v=20261201-02',
+                    { scope: getBasePath(), updateViaCache: 'none' }
+                );
                 const readyRegistration = await Promise.race([
                     navigator.serviceWorker.ready,
                     new Promise((_, reject) => setTimeout(
