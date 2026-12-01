@@ -474,7 +474,7 @@ function handleSubmit(url) {
     if (!/^https?:\/\//i.test(input)) {
         input = input.includes('.') && !input.includes(' ')
             ? `https://${input}`
-            : `https://www.google.com/search?q=${encodeURIComponent(input)}`;
+            : `${localStorage.getItem("searchEngine") || "https://www.google.com/search?q="}${encodeURIComponent(input)}`;
     }
 
     tab.loading = true;
