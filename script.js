@@ -17,7 +17,10 @@ const WISP_SERVERS = [
     manualOnly: true
   }
 ];
-const TRANSPORT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@1.5.2/dist/index.mjs";
+const LIBCURL_MODULE_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@2.0.6/dist/index.mjs";
+const SCRAMJET_CORE_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.1.0/dist/scramjet.js";
+const SCRAMJET_WASM_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.1.0/dist/scramjet.wasm";
+const SCRAMJET_INJECT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.inject.js";
 
 // Initialize default proxy server if not set
 if (!localStorage.getItem("proxServer")) {
@@ -141,8 +144,8 @@ async function initializeWithBestServer() {
 // =====================================================
 // BROWSER STATE
 // =====================================================
-let sharedScramjet = null;   // Shared Scramjet controller used by browser tabs
-let bareConnection = null;   // bare-mux connection (sets the transport)
+let sharedScramjet = null;   // Scramjet 2.x Controller shared by browser tabs
+let LibcurlClient = null;
 let swRegistration = null;
 
 let tabs = [];
@@ -150,72 +153,66 @@ let activeTabId = null;
 let nextTabId = 1;
 
 // =====================================================
-// TRANSPORT + SERVICE WORKER CONFIG
+// SCRAMJET 2.x CONTROLLER + TRANSPORT
 // =====================================================
-// The transport is set HERE, in the page. The service worker only makes
-// requests through a BareClient.
-async function setupTransport(wispUrl) {
-    if (!window.BareMux) throw new Error("bare-mux failed to load. Check the script tag in index.html.");
-    if (!bareConnection) {
-        bareConnection = new BareMux.BareMuxConnection(getBasePath() + "bareworker.js?v=2.1.9");
+async function loadTransportModule() {
+    if (LibcurlClient) return LibcurlClient;
+    const module = await import(LIBCURL_MODULE_URL);
+    LibcurlClient = module.default;
+    if (typeof LibcurlClient !== "function") {
+        throw new Error("The Scramjet 2.x Libcurl transport module did not export its default client.");
     }
-    await bareConnection.setTransport(TRANSPORT_URL, [{ websocket: wispUrl }]);
+    return LibcurlClient;
 }
 
-function sendConfig(registration) {
-    const sw = registration?.active || navigator.serviceWorker.controller;
-    if (!sw) return;
-    sw.postMessage({
-        type: "config",
-        wispurl: localStorage.getItem("proxServer") ?? DEFAULT_WISP,
-        servers: getAutoSwitchServers(),
-        // A manually selected backup must remain selected; don't auto-switch away.
-        autoswitch: localStorage.getItem('wispAutoswitch') !== 'false' &&
-            !getAllWispServers().find(s => s.url === (localStorage.getItem("proxServer") ?? DEFAULT_WISP))?.manualOnly
+async function setupTransport(wispUrl) {
+    const Client = await loadTransportModule();
+    if (!sharedScramjet) throw new Error("Scramjet Controller has not been initialized.");
+    sharedScramjet.setTransport(new Client({ wisp: wispUrl }));
+    console.info("[StatSJ transport] Libcurl transport configured:", wispUrl);
+}
+
+async function getSharedScramjet(serviceWorker) {
+    if (sharedScramjet) return sharedScramjet;
+
+    const Controller = window.$scramjetController?.Controller;
+    const defaultConfigDev = window.$scramjet?.defaultConfigDev;
+    if (typeof Controller !== "function") {
+        throw new Error("Scramjet Controller API did not load. Check controller.api.js.");
+    }
+    if (!defaultConfigDev) {
+        throw new Error("Scramjet core did not expose defaultConfigDev. Check scramjet.js.");
+    }
+
+    const Client = await loadTransportModule();
+    const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
+    sharedScramjet = new Controller({
+        serviceworker: serviceWorker,
+        transport: new Client({ wisp: wispUrl }),
+        config: {
+            prefix: getBasePath() + "scramjet/",
+            scramjetPath: SCRAMJET_CORE_URL,
+            injectPath: SCRAMJET_INJECT_URL,
+            wasmPath: SCRAMJET_WASM_URL
+        },
+        scramjetConfig: defaultConfigDev
     });
+    await sharedScramjet.wait();
+    console.info("[StatSJ startup] Scramjet 2.x Controller ready:", {
+        controllerVersion: window.$scramjetController.VERSION,
+        coreVersion: window.$scramjet.versionInfo?.version,
+        prefix: sharedScramjet.prefix
+    });
+    return sharedScramjet;
+}
+
+function sendConfig() {
+    // Scramjet 2.x owns its transport in the page Controller; no custom SW config is needed.
 }
 
 // =====================================================
 // INITIALIZATION
 // =====================================================
-async function getSharedScramjet(retried = false) {
-    if (sharedScramjet) return sharedScramjet;
-
-    const basePath = getBasePath();
-    const { ScramjetController } = $scramjetLoadController();
-
-    sharedScramjet = new ScramjetController({
-        prefix: basePath + "scramjet/",
-        files: {
-            wasm: basePath + "scramjet-dist/scramjet.wasm.wasm",
-            all: basePath + "scramjet-dist/scramjet.all.js",
-            sync: basePath + "scramjet-dist/scramjet.sync.js"
-        }
-    });
-
-    try {
-        await sharedScramjet.init();
-    } catch (err) {
-        const msg = String(err?.message ?? err);
-        // Handle IndexedDB schema errors by clearing the databases and retrying ONCE
-        if (!retried && (msg.includes('IDBDatabase') || msg.includes('object stores'))) {
-            console.warn('Scramjet IndexedDB error, clearing cache and retrying...');
-            await Promise.all(['scramjet-data', 'scrambase', 'ScramjetData'].map(name =>
-                new Promise(resolve => {
-                    const req = indexedDB.deleteDatabase(name);
-                    req.onsuccess = req.onerror = req.onblocked = () => resolve();
-                })
-            ));
-            sharedScramjet = null;
-            return getSharedScramjet(true);
-        }
-        sharedScramjet = null;
-        throw err;
-    }
-
-    return sharedScramjet;
-}
-
 async function initializeBrowser() {
     const root = document.getElementById("app");
     root.innerHTML = `
@@ -289,6 +286,8 @@ async function initializeBrowser() {
 // =====================================================
 function createTab(makeActive = true) {
     const frame = sharedScramjet.createFrame();
+    // Keep the existing tab UI code compatible with the new Frame.element API.
+    frame.frame = frame.element;
     const tab = {
         id: nextTabId++,
         title: "New Tab",
@@ -304,29 +303,22 @@ function createTab(makeActive = true) {
 
     frame.frame.src = getBasePath() + "NT.html?v=20261201-02";
 
-    frame.addEventListener("urlchange", (e) => {
-        tab.isNewTab = false;
-        tab.url = e.url;
-        tab.loading = true;
-        tab.loadStartTime = Date.now();
-        startNavigationTimeout(tab);
-
-        try {
-            const urlObj = new URL(e.url);
-            tab.title = urlObj.hostname;
-            tab.favicon = `https://www.google.com/s2/favicons?domain=${urlObj.hostname}&sz=32`;
-        } catch {
-            tab.title = "Browsing";
-            tab.favicon = null;
-        }
-
-        updateTabsUI();
-        updateAddressBar();
-        updateLoadingBar(tab, 10);
-
-    });
-
     frame.frame.addEventListener('load', () => {
+        // New Scramjet Frame instances expose their rewritten destination in element.src.
+        try {
+            const loaded = new URL(frame.frame.src);
+            const framePrefix = new URL(frame.prefix, location.href);
+            if (loaded.pathname.startsWith(framePrefix.pathname)) {
+                const encodedTarget = loaded.pathname.slice(framePrefix.pathname.length);
+                if (encodedTarget) {
+                    tab.url = decodeURIComponent(encodedTarget) + loaded.search + loaded.hash;
+                    const destination = new URL(tab.url);
+                    tab.title = destination.hostname;
+                    tab.favicon = `https://www.google.com/s2/favicons?domain=${destination.hostname}&sz=32`;
+                    tab.isNewTab = false;
+                }
+            }
+        } catch {}
         tab.loading = false;
         tab.loadError = false;
         clearTimeout(tab.navigationTimeout);
@@ -799,7 +791,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
         // Register and activate the worker BEFORE creating any Scramjet frames.
         swRegistration = await navigator.serviceWorker.register(
-            getBasePath() + "sw.js?v=20261201-03",
+            getBasePath() + "sw.js?v=20261201-06",
             { scope: getBasePath(), updateViaCache: "none" }
         );
 
@@ -821,33 +813,9 @@ document.addEventListener('DOMContentLoaded', async function () {
             scope: swRegistration.scope
         });
 
-        // The worker is now able to intercept the same-origin iframe's proxy requests.
-        await getSharedScramjet();
-
-        // Transport setup is mandatory. Do not start a browser that cannot fetch pages.
-        const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
-        await setupTransport(wispUrl);
-        console.info("[StatSJ startup] BareMux transport configured:", wispUrl);
-
-        // Keep the worker's configuration synchronized after worker restarts.
-        navigator.serviceWorker.addEventListener("message", async (event) => {
-            const { type, url, name, message } = event.data || {};
-            if (type === "needConfig") {
-                sendConfig(swRegistration);
-            } else if (type === "wispChanged") {
-                localStorage.setItem("proxServer", url);
-                try {
-                    await setupTransport(url);
-                    notify("info", "Connection updated", `Now using ${name}.`);
-                } catch (err) {
-                    console.error("Failed to switch transport:", err);
-                    notify("error", "Switch failed", String(err?.message ?? err));
-                }
-            } else if (type === "wispError") {
-                console.error("Service worker reported an error:", event.data);
-                notify("error", "Connection error", message || "The service worker reported a connection problem.");
-            }
-        });
+        // Initialize the official Scramjet 2.x Controller against the active worker.
+        await getSharedScramjet(controllingWorker);
+        console.info("[StatSJ startup] Scramjet 2.x transport ready.");
 
         swRegistration.update().catch(error =>
             console.warn("Service worker update check failed:", error)
