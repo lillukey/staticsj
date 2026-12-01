@@ -232,8 +232,9 @@ async function initializeBrowser() {
             <div class="iframe-container" id="iframe-container">
                 <div id="error" class="message-container" style="display: none;">
                     <div class="message-content">
-                        <h1>Connection Error</h1>
-                        <p id="error-message">An error occurred.</p>
+                        <h1>Page is taking too long</h1>
+                        <p id="error-message">This page has not finished loading. It may still be usable or waiting for a verification check.</p>
+                        <button id="continue-page-btn" type="button">Show page anyway</button>
                     </div>
                 </div>
             </div>
@@ -255,6 +256,14 @@ async function initializeBrowser() {
 
     elements.addrBar.onkeyup = (e) => e.key === 'Enter' && handleSubmit();
     elements.addrBar.onfocus = () => elements.addrBar.select();
+
+    // Let users inspect a page that may have rendered even if its load event never fired.
+    document.getElementById('continue-page-btn').onclick = () => {
+        const tab = getActiveTab();
+        if (tab) tab.loadError = false;
+        document.getElementById('error').style.display = 'none';
+        updateTabsUI();
+    };
 
     // Only accept "navigate" messages from the New Tab page (NT.html) inside one of our tabs
     window.addEventListener('message', (e) => {
@@ -357,7 +366,7 @@ function startNavigationTimeout(tab) {
             showIframeLoading(false);
             const error = document.getElementById("error");
             const message = document.getElementById("error-message");
-            if (message) message.textContent = "This page is taking too long to respond. The connection service may be unavailable. Check the browser's connection status and try again.";
+            if (message) message.textContent = "This page has not finished loading. It may still be usable or waiting for a verification check. You can reveal it to check.";
             if (error) error.style.display = "flex";
         }
         updateTabsUI();
