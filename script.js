@@ -745,7 +745,9 @@ async function checkHashParameters() {
 // SERVICE WORKER CONTROL
 // =====================================================
 function waitForServiceWorkerControl(timeoutMs = 12000) {
-    if (navigator.serviceWorker.controller) {
+    const expectedScript = new URL(getBasePath() + "sw.js?v=20261201-06", location.href).href;
+    const isExpectedWorker = worker => worker?.scriptURL === expectedScript;
+    if (isExpectedWorker(navigator.serviceWorker.controller)) {
         return Promise.resolve(navigator.serviceWorker.controller);
     }
 
@@ -760,19 +762,18 @@ function waitForServiceWorkerControl(timeoutMs = 12000) {
             else reject(error);
         };
         const onChange = () => {
-            if (navigator.serviceWorker.controller) {
-                finish(navigator.serviceWorker.controller);
-            }
+            const controller = navigator.serviceWorker.controller;
+            if (isExpectedWorker(controller)) finish(controller);
         };
         const timer = setTimeout(() => {
             finish(null, new Error(
-                "The service worker became active but did not take control of this page. " +
-                "Reload the page once; if it repeats, check the service-worker scope and registration."
+                "The new Scramjet 2.x service worker did not take control. " +
+                "Close other StatSJ tabs and reload, then check the service-worker registration."
             ));
         }, timeoutMs);
 
         navigator.serviceWorker.addEventListener("controllerchange", onChange);
-        // Close the race between the first check and event-listener registration.
+        // Recheck after listener registration to avoid missing a fast activation.
         onChange();
     });
 }
