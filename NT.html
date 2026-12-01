@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Tab</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      font-family: Roboto, Arial, sans-serif;
+      background: #ffffff;
+      color: #202124;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px 12vh;
+    }
+
+    .clock {
+      font-size: 4.5rem;
+      font-weight: 400;
+      letter-spacing: -1px;
+      color: #202124;
+      margin-bottom: 4px;
+    }
+
+    .date {
+      font-size: 14px;
+      color: #5f6368;
+      margin-bottom: 32px;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 584px;
+      height: 46px;
+      padding: 0 8px 0 18px;
+      background: #ffffff;
+      border: 1px solid #dfe1e5;
+      border-radius: 24px;
+      transition: box-shadow 0.15s, border-color 0.15s;
+    }
+
+    .search-box:hover,
+    .search-box:focus-within {
+      border-color: transparent;
+      box-shadow: 0 1px 6px rgba(32, 33, 36, 0.28);
+    }
+
+    .search-box i {
+      color: #9aa0a6;
+      font-size: 15px;
+    }
+
+    .search-box input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #202124;
+      font-size: 16px;
+      font-family: inherit;
+    }
+
+    .search-box input::placeholder {
+      color: #80868b;
+    }
+
+    .search-box select {
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      color: #5f6368;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .search-box select:hover {
+      background: #f1f3f4;
+    }
+
+    .loader {
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .loader.show {
+      display: flex;
+    }
+
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #e8eaed;
+      border-top-color: #1a73e8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 560px) {
+      .clock {
+        font-size: 3.2rem;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="loader" id="loader">
+    <div class="spinner"></div>
+  </div>
+
+  <div class="clock" id="clock">00:00</div>
+  <div class="date" id="date"></div>
+
+  <form class="search-box" id="searchForm">
+    <i class="fa-solid fa-magnifying-glass"></i>
+    <input type="text" id="searchInput" placeholder="Search Google or type a URL" autocomplete="off" aria-label="Search">
+    <select id="engine" aria-label="Search engine">
+      <option value="https://www.google.com/search?q=" selected>Google</option>
+      <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
+      <option value="https://search.brave.com/search?q=">Brave</option>
+    </select>
+  </form>
+
+  <script>
+    const $ = s => document.querySelector(s);
+    const nav = url => {
+      $('#loader').classList.add('show');
+      window.parent?.postMessage({ type: 'navigate', url }, '*');
+    };
+
+    // Hide the spinner if the page is restored from the back/forward cache
+    window.addEventListener('pageshow', () => $('#loader').classList.remove('show'));
+
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      $('#clock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      $('#date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // Search: web addresses open directly, anything else is searched
+    $('#searchForm').onsubmit = e => {
+      e.preventDefault();
+      const q = $('#searchInput').value.trim();
+      if (!q) return;
+      const looksLikeUrl = /^https?:\/\/\S+$/i.test(q) || /^[^\s\/]+\.[^\s]{2,}$/.test(q);
+      nav(looksLikeUrl ? q : $('#engine').value + encodeURIComponent(q));
+    };
+  </script>
+</body>
+
+</html>
