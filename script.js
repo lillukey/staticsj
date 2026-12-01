@@ -17,7 +17,7 @@ const WISP_SERVERS = [
     manualOnly: true
   }
 ];
-const TRANSPORT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs";
+const TRANSPORT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@1.5.2/dist/index.mjs";
 
 // Initialize default proxy server if not set
 if (!localStorage.getItem("proxServer")) {
@@ -155,9 +155,9 @@ let nextTabId = 1;
 async function setupTransport(wispUrl) {
     if (!window.BareMux) throw new Error("bare-mux failed to load. Check the script tag in index.html.");
     if (!bareConnection) {
-        bareConnection = new BareMux.BareMuxConnection(getBasePath() + "bareworker.js");
+        bareConnection = new BareMux.BareMuxConnection(getBasePath() + "bareworker.js?v=2.1.9");
     }
-    await bareConnection.setTransport(TRANSPORT_URL, [{ wisp: wispUrl }]);
+    await bareConnection.setTransport(TRANSPORT_URL, [{ websocket: wispUrl }]);
 }
 
 function sendConfig(registration) {
@@ -475,21 +475,6 @@ function handleSubmit(url) {
         input = input.includes('.') && !input.includes(' ')
             ? `https://${input}`
             : `https://www.google.com/search?q=${encodeURIComponent(input)}`;
-    }
-
-    // Use DuckDuckGo's lightweight search page when its main domain is requested.
-    try {
-        const destination = new URL(input);
-        if (
-            (destination.hostname === "duckduckgo.com" || destination.hostname === "www.duckduckgo.com") &&
-            (destination.pathname === "/" || destination.pathname === "")
-        ) {
-            destination.hostname = "lite.duckduckgo.com";
-            destination.pathname = "/lite/";
-            input = destination.href;
-        }
-    } catch (error) {
-        console.warn("Could not normalize destination URL:", error);
     }
 
     tab.loading = true;
