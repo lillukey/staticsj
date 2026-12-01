@@ -100,35 +100,6 @@
       background: #f1f3f4;
     }
 
-    .loader {
-      position: fixed;
-      inset: 0;
-      background: rgba(255, 255, 255, 0.92);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-    }
-
-    .loader.show {
-      display: flex;
-    }
-
-    .spinner {
-      width: 32px;
-      height: 32px;
-      border: 3px solid #e8eaed;
-      border-top-color: #1a73e8;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
     @media (max-width: 560px) {
       .clock {
         font-size: 3.2rem;
@@ -138,10 +109,6 @@
 </head>
 
 <body>
-  <div class="loader" id="loader">
-    <div class="spinner"></div>
-  </div>
-
   <div class="clock" id="clock">00:00</div>
   <div class="date" id="date"></div>
 
@@ -173,12 +140,9 @@
     });
 
     const nav = url => {
-      $('#loader').classList.add('show');
       window.parent?.postMessage({ type: 'navigate', url }, '*');
     };
 
-    // Hide the spinner if the page is restored from the back/forward cache
-    window.addEventListener('pageshow', () => $('#loader').classList.remove('show'));
 
     // Clock
     function updateClock() {
