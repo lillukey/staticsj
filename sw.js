@@ -63,7 +63,7 @@ function isAdBlocked(url) {
 
   if (!candidate) return false;
 
-  const hostname = candidate[1].toLowerCase().replace(/:\\d+$/, "");
+  const hostname = candidate[1].toLowerCase().replace(/:\d+$/, "");
   const pathname = (candidate[2] || "/").toLowerCase();
 
   return BLOCKED_PATTERNS.some(pattern => {
