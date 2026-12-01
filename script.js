@@ -183,9 +183,9 @@ async function getSharedScramjet(retried = false) {
     sharedScramjet = new ScramjetController({
         prefix: basePath + "scramjet/",
         files: {
-            wasm: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.wasm.wasm",
-            all: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.all.js",
-            sync: "https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.sync.js"
+            wasm: basePath + "scramjet-dist/scramjet.wasm.wasm",
+            all: basePath + "scramjet-dist/scramjet.all.js",
+            sync: basePath + "scramjet-dist/scramjet.sync.js"
         }
     });
 
