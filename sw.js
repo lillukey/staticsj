@@ -53,8 +53,26 @@ const BLOCKED_PATTERNS = [
 function isAdBlocked(url) {
   let value = String(url);
   try { value = decodeURIComponent(value); } catch {}
-  value = value.toLowerCase();
-  return BLOCKED_PATTERNS.some(pattern => value.includes(pattern));
+
+  // Scramjet URLs can contain the target URL encoded inside the proxy path.
+  // Use the final embedded URL, and deliberately ignore its query string.
+  const candidates = [...value.matchAll(/https?:\\/\\/([^/?#\\s"'<>]+)([^?#\\s"'<>]*)/gi)];
+  const candidate = candidates.length
+    ? candidates[candidates.length - 1]
+    : value.match(/^https?:\\/\\/([^/?#\\s"'<>]+)([^?#\\s"'<>]*)/i);
+
+  if (!candidate) return false;
+
+  const hostname = candidate[1].toLowerCase().replace(/:\\d+$/, "");
+  const pathname = (candidate[2] || "/").toLowerCase();
+
+  return BLOCKED_PATTERNS.some(pattern => {
+    const [blockedHost, ...pathParts] = pattern.toLowerCase().split("/");
+    const blockedPath = pathParts.join("/").split("?")[0];
+    const hostMatches = hostname === blockedHost || hostname.endsWith("." + blockedHost);
+    const pathMatches = !blockedPath || pathname.startsWith("/" + blockedPath);
+    return hostMatches && pathMatches;
+  });
 }
 
 // ---------------------------------------------------------------------
