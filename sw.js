@@ -226,16 +226,25 @@ self.addEventListener("message", ({ data }) => {
 // ---------------------------------------------------------------------
 self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
-    if (isAdBlocked(event.request.url)) {
-      console.log("SW: Blocked ad request:", event.request.url);
-      return new Response(new ArrayBuffer(0), { status: 204 });
-    }
+    try {
+      if (isAdBlocked(event.request.url)) {
+        console.log("SW: Blocked ad request:", event.request.url);
+        return new Response(new ArrayBuffer(0), { status: 204 });
+      }
 
-    await scramjet.loadConfig();
-    if (scramjet.route(event)) {
-      return scramjet.fetch(event);
+      await scramjet.loadConfig();
+      if (scramjet.route(event)) {
+        console.debug("SW: Routing proxied request:", event.request.url);
+        return await scramjet.fetch(event);
+      }
+      return fetch(event.request);
+    } catch (error) {
+      console.error("SW: Fetch handler failed:", event.request.url, error);
+      return new Response(
+        "StatSJ service-worker error: " + String(error?.message ?? error),
+        { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+      );
     }
-    return fetch(event.request);
   })());
 });
 
