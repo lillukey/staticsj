@@ -268,12 +268,9 @@ async function initializeBrowser() {
     // Only accept "navigate" messages from the New Tab page (NT.html) inside one of our tabs
     window.addEventListener('message', (e) => {
         if (e.data?.type !== 'navigate' || typeof e.data.url !== 'string') return;
-        const fromNewTabPage = tabs.some(t => {
-            try {
-                return t.frame.frame.contentWindow === e.source &&
-                    /NT\.html$/.test(e.source.location.pathname);
-            } catch { return false; }
-        });
+        const fromNewTabPage = tabs.some(t =>
+            t.isNewTab && t.frame.frame.contentWindow === e.source
+        );
         if (fromNewTabPage) handleSubmit(e.data.url);
     });
 
@@ -290,6 +287,7 @@ function createTab(makeActive = true) {
         id: nextTabId++,
         title: "New Tab",
         url: "NT.html",
+        isNewTab: true,
         frame,
         loading: false,
         loadError: false,
@@ -301,6 +299,7 @@ function createTab(makeActive = true) {
     frame.frame.src = "NT.html";
 
     frame.addEventListener("urlchange", (e) => {
+        tab.isNewTab = false;
         tab.url = e.url;
         tab.loading = true;
         tab.loadStartTime = Date.now();
@@ -338,12 +337,15 @@ function createTab(makeActive = true) {
         } catch { }
 
         try {
-            if (frame.frame.contentWindow.location.href.includes('NT.html')) {
+            tab.isNewTab = frame.frame.contentWindow.location.href.includes('NT.html');
+            if (tab.isNewTab) {
                 tab.title = "New Tab";
                 tab.url = "";
                 tab.favicon = null;
             }
-        } catch { }
+        } catch {
+            tab.isNewTab = false;
+        }
 
         updateTabsUI();
         updateAddressBar();
