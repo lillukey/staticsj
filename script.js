@@ -1,16 +1,20 @@
 // =====================================================
 // CONFIGURATION - Gets from config.js
 // =====================================================
-const DEFAULT_WISP = window.SITE_CONFIG?.defaultWisp ?? "wss://my-wisp-iy59.onrender.com/wisp/";
+const DEFAULT_WISP = window.SITE_CONFIG?.defaultWisp ?? "wss://wisp-js-zls4.onrender.com/wisp/";
 const WISP_SERVERS = [
-  { 
-    name: "Default Wisp", 
-    url: "wss://my-wisp-iy59.onrender.com/wisp/" 
+  {
+    name: "Default Wisp",
+    url: "wss://wisp-js-zls4.onrender.com/wisp/"
   },
-  { 
-    name: "Cloudflare (backup)", 
-    url: "wss://worker.lucas0li0825.workers.dev/wisp/", 
-    manualOnly: true 
+  {
+    name: "Alternative Render Server",
+    url: "wss://my-wisp-iy59.onrender.com/wisp/"
+  },
+  {
+    name: "Cloudflare Backup",
+    url: "wss://worker.lucas0li0825.workers.dev/wisp/",
+    manualOnly: true
   }
 ];
 const TRANSPORT_URL = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs";
