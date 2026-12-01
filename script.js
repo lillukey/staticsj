@@ -115,9 +115,11 @@ async function findBestWispServer(servers, currentUrl) {
 async function initializeWithBestServer() {
     const autoswitch = localStorage.getItem('wispAutoswitch') !== 'false';
     const allServers = getAutoSwitchServers();
-    if (!autoswitch || allServers.length <= 1) return;
-
     const currentUrl = localStorage.getItem("proxServer") || DEFAULT_WISP;
+    // Cloudflare is a manually selected backup. Never replace it during startup
+    // health checks, even if its WebSocket ping is slower or temporarily fails.
+    const selectedServer = getAllWispServers().find(s => s.url === currentUrl);
+    if (!autoswitch || selectedServer?.manualOnly || allServers.length <= 1) return;
     const currentCheck = await pingWispServer(currentUrl, 2000);
 
     if (currentCheck.success) {
@@ -167,7 +169,9 @@ function sendConfig(registration) {
         type: "config",
         wispurl: localStorage.getItem("proxServer") ?? DEFAULT_WISP,
         servers: getAutoSwitchServers(),
-        autoswitch: localStorage.getItem('wispAutoswitch') !== 'false'
+        // A manually selected backup must remain selected; don't auto-switch away.
+        autoswitch: localStorage.getItem('wispAutoswitch') !== 'false' &&
+            !getAllWispServers().find(s => s.url === (localStorage.getItem("proxServer") ?? DEFAULT_WISP))?.manualOnly
     });
 }
 
