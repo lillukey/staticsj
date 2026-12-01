@@ -370,7 +370,7 @@ function startNavigationTimeout(tab) {
             showIframeLoading(false);
             const error = document.getElementById("error");
             const message = document.getElementById("error-message");
-            if (message) message.textContent = "This page has not finished loading. It may still be usable or waiting for a verification check. You can reveal it to check.";
+            if (message) message.textContent = "Navigation timed out: " + tab.url + ". Service worker controller: " + (navigator.serviceWorker.controller ? "present" : "MISSING") + ". Proxied frame URL: " + (tab.frame?.frame?.src || "not set") + ". Open the browser console for [StatSJ] diagnostics.";
             if (error) error.style.display = "flex";
         }
         updateTabsUI();
@@ -502,6 +502,7 @@ function handleSubmit(url) {
     console.info("[StatSJ navigation]", input);
     try {
         tab.frame.go(input);
+        console.info("[StatSJ navigation] Scramjet frame URL:", tab.frame.frame.src);
     } catch (error) {
         tab.loading = false;
         clearTimeout(tab.navigationTimeout);
