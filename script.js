@@ -718,7 +718,9 @@ function setWisp(url) {
         notify('success', 'Proxy Changed', `Switching to ${serverName}...`);
     }
 
-    navigator.serviceWorker.controller?.postMessage({ type: 'config', wispurl: url });
+    // Send the complete configuration immediately. This also disables
+    // auto-switching when the user explicitly selects a manual-only server.
+    sendConfig(swRegistration);
     // The reload re-runs setupTransport() with the new URL
     setTimeout(() => location.reload(), 600);
 }
