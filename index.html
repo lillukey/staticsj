@@ -8,12 +8,10 @@
   <link rel="icon" type="image/jpeg" href="images.jpg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="style.css">
-  <script src="scramjet-dist/scramjet.all.js" defer></script>
-  <script type="module">
-    import * as BareMux from "https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.9/dist/index.mjs";
-    window.BareMux = BareMux;
-  </script>
-  <script src="script.js?v=20261201-05" defer></script>
+  <!-- Scramjet 2.x runtime and matching Controller API. Keep versions pinned together. -->
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.1.0/dist/scramjet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.api.js"></script>
+  <script src="script.js?v=20261201-06" defer></script>
 </head>
 <body>
   <main id="app"></main>
