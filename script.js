@@ -743,90 +743,129 @@ async function checkHashParameters() {
 }
 
 // =====================================================
+// SERVICE WORKER CONTROL
+// =====================================================
+function waitForServiceWorkerControl(timeoutMs = 12000) {
+    if (navigator.serviceWorker.controller) {
+        return Promise.resolve(navigator.serviceWorker.controller);
+    }
+
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const finish = (controller, error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+            if (controller) resolve(controller);
+            else reject(error);
+        };
+        const onChange = () => {
+            if (navigator.serviceWorker.controller) {
+                finish(navigator.serviceWorker.controller);
+            }
+        };
+        const timer = setTimeout(() => {
+            finish(null, new Error(
+                "The service worker became active but did not take control of this page. " +
+                "Reload the page once; if it repeats, check the service-worker scope and registration."
+            ));
+        }, timeoutMs);
+
+        navigator.serviceWorker.addEventListener("controllerchange", onChange);
+        // Close the race between the first check and event-listener registration.
+        onChange();
+    });
+}
+
+// =====================================================
 // MAIN INITIALIZATION
 // =====================================================
-// Wake the Render server in the background as soon as the page opens
-function wakeWispServer(wsUrl) {
-    try {
-        const u = new URL(wsUrl);
-        u.protocol = 'https:';
-        u.pathname = '/';
-        fetch(u.href, { mode: 'no-cors' }).catch(() => {});
-    } catch {}
-}
 document.addEventListener('DOMContentLoaded', async function () {
     try {
         wakeWispServer(localStorage.getItem("proxServer") ?? DEFAULT_WISP);
         await initializeWithBestServer();
+
+        if (!("serviceWorker" in navigator)) {
+            throw new Error("This browser does not support service workers, which are required for proxied pages.");
+        }
+
+        // Register and activate the worker BEFORE creating any Scramjet frames.
+        swRegistration = await navigator.serviceWorker.register(
+            getBasePath() + "sw.js?v=20261201-03",
+            { scope: getBasePath(), updateViaCache: "none" }
+        );
+
+        const readyRegistration = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((_, reject) => setTimeout(
+                () => reject(new Error("Service worker activation timed out after 12 seconds.")),
+                12000
+            ))
+        ]);
+
+        // The active worker can receive configuration before it controls this page.
+        sendConfig(readyRegistration);
+
+        const controllingWorker = await waitForServiceWorkerControl(12000);
+        console.info("[StatSJ startup] Service worker controls this page:", {
+            scriptURL: controllingWorker.scriptURL,
+            state: controllingWorker.state,
+            scope: swRegistration.scope
+        });
+
+        // The worker is now able to intercept the same-origin iframe's proxy requests.
         await getSharedScramjet();
 
-        // 1) Set the bare-mux transport (this is what makes requests work)
+        // Transport setup is mandatory. Do not start a browser that cannot fetch pages.
         const wispUrl = localStorage.getItem("proxServer") ?? DEFAULT_WISP;
-        try {
-            await setupTransport(wispUrl);
-        } catch (transportError) {
-            console.error("Transport setup failed:", transportError);
-            notify('error', 'Connection setup failed', String(transportError?.message ?? transportError));
-        }
+        await setupTransport(wispUrl);
+        console.info("[StatSJ startup] BareMux transport configured:", wispUrl);
 
-        // 2) Register the service worker and send it its config
-        if ('serviceWorker' in navigator) {
-            try {
-                swRegistration = await navigator.serviceWorker.register(
-                    getBasePath() + 'sw.js?v=20261201-02',
-                    { scope: getBasePath(), updateViaCache: 'none' }
-                );
-                const readyRegistration = await Promise.race([
-                    navigator.serviceWorker.ready,
-                    new Promise((_, reject) => setTimeout(
-                        () => reject(new Error("Service worker activation timed out.")),
-                        8000
-                    ))
-                ]);
-                sendConfig(readyRegistration);
-
-                navigator.serviceWorker.addEventListener('message', async (event) => {
-                    const { type, url, name, message } = event.data || {};
-                    if (type === 'needConfig') {
-                        // The worker was restarted by the browser and lost its config
-                        sendConfig(swRegistration);
-                    } else if (type === 'wispChanged') {
-                        localStorage.setItem("proxServer", url);
-                        try {
-                            await setupTransport(url);   // actually move the connection
-                            notify('info', 'Connection updated', `Now using ${name}.`);
-                        } catch (err) {
-                            console.error("Failed to switch transport:", err);
-                            notify('error', 'Switch failed', String(err?.message ?? err));
-                        }
-                    } else if (type === 'wispError') {
-                        console.error("Service worker reported an error:", event.data);
-                        notify('error', 'Connection error', message || 'The service worker reported a connection problem.');
-                    }
-                });
-                swRegistration.update().catch(error => console.warn("Service worker update check failed:", error));
-            } catch (serviceWorkerError) {
-                console.warn("Service worker is unavailable; the browser interface will still load:", serviceWorkerError);
-                notify('warning', 'Background service unavailable', 'The browser interface loaded, but background page loading may not work until the service worker is ready.');
+        // Keep the worker's configuration synchronized after worker restarts.
+        navigator.serviceWorker.addEventListener("message", async (event) => {
+            const { type, url, name, message } = event.data || {};
+            if (type === "needConfig") {
+                sendConfig(swRegistration);
+            } else if (type === "wispChanged") {
+                localStorage.setItem("proxServer", url);
+                try {
+                    await setupTransport(url);
+                    notify("info", "Connection updated", `Now using ${name}.`);
+                } catch (err) {
+                    console.error("Failed to switch transport:", err);
+                    notify("error", "Switch failed", String(err?.message ?? err));
+                }
+            } else if (type === "wispError") {
+                console.error("Service worker reported an error:", event.data);
+                notify("error", "Connection error", message || "The service worker reported a connection problem.");
             }
-        }
+        });
+
+        swRegistration.update().catch(error =>
+            console.warn("Service worker update check failed:", error)
+        );
 
         await initializeBrowser();
     } catch (err) {
-        console.error("Initialization error:", err);
+        console.error("[StatSJ startup] Initialization failed:", err);
         const root = document.getElementById("app");
         if (root) {
             root.replaceChildren();
             const panel = document.createElement("section");
             panel.setAttribute("role", "alert");
-            panel.style.cssText = "max-width:560px;margin:12vh auto;padding:24px;font:14px/1.6 system-ui,sans-serif;color:#202124;background:#fff;border:1px solid #dadce0;border-radius:12px";
+            panel.style.cssText = "max-width:600px;margin:10vh auto;padding:24px;font:14px/1.6 system-ui,sans-serif;color:#202124;background:#fff;border:1px solid #dadce0;border-radius:12px";
             const heading = document.createElement("h1");
             heading.textContent = "The browser couldn't start";
             heading.style.cssText = "margin:0 0 8px;font-size:20px";
-            const detail = document.createElement("p");
+            const detail = document.createElement("pre");
             detail.textContent = String(err?.message ?? err ?? "An unknown initialization error occurred.");
-            detail.style.cssText = "margin:0;color:#5f6368;overflow-wrap:anywhere";
-            panel.append(heading, detail);
+            detail.style.cssText = "margin:0 0 16px;color:#5f6368;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 monospace";
+            const retry = document.createElement("button");
+            retry.textContent = "Reload";
+            retry.style.cssText = "padding:9px 16px;border:1px solid #dadce0;border-radius:20px;background:#fff;cursor:pointer";
+            retry.onclick = () => location.reload();
+            panel.append(heading, detail, retry);
             root.append(panel);
         }
     }
