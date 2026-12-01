@@ -206,10 +206,6 @@ async function getSharedScramjet(serviceWorker) {
     return sharedScramjet;
 }
 
-function sendConfig() {
-    // Scramjet 2.x owns its transport in the page Controller; no custom SW config is needed.
-}
-
 // =====================================================
 // INITIALIZATION
 // =====================================================
@@ -612,7 +608,7 @@ function renderServerList() {
     toggleContainer.style.cssText = 'margin-top: 10px; cursor: default;';
     toggleContainer.innerHTML = `
         <div class="wisp-option-header" style="justify-content: space-between;">
-            <div class="wisp-option-name"><i class="fa-solid fa-rotate" style="margin-right:8px"></i> Auto-switch on failure</div>
+            <div class="wisp-option-name"><i class="fa-solid fa-rotate" style="margin-right:8px"></i> Auto-select backup on startup</div>
             <div class="toggle-switch ${isAutoswitch ? 'active' : ''}" id="autoswitch-toggle">
                 <div class="toggle-knob"></div>
             </div>
@@ -625,7 +621,7 @@ function renderServerList() {
         document.getElementById('autoswitch-toggle').classList.toggle('active', newState);
 
         navigator.serviceWorker.controller?.postMessage({ type: 'config', autoswitch: newState });
-        notify('success', 'Settings Saved', `Autoswitch ${newState ? 'Enabled' : 'Disabled'}`);
+        notify('success', 'Settings Saved', `Automatic backup selection ${newState ? 'Enabled' : 'Disabled'}`);
         location.reload();
     };
 
@@ -710,9 +706,6 @@ function setWisp(url) {
         notify('success', 'Proxy Changed', `Switching to ${serverName}...`);
     }
 
-    // Send the complete configuration immediately. This also disables
-    // auto-switching when the user explicitly selects a manual-only server.
-    sendConfig(swRegistration);
     // The reload re-runs setupTransport() with the new URL
     setTimeout(() => location.reload(), 600);
 }
@@ -803,9 +796,6 @@ document.addEventListener('DOMContentLoaded', async function () {
                 12000
             ))
         ]);
-
-        // The active worker can receive configuration before it controls this page.
-        sendConfig(readyRegistration);
 
         const controllingWorker = await waitForServiceWorkerControl(12000);
         console.info("[StatSJ startup] Service worker controls this page:", {
