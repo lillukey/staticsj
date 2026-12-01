@@ -784,7 +784,7 @@ function waitForServiceWorkerControl(timeoutMs = 12000) {
 // =====================================================
 document.addEventListener('DOMContentLoaded', async function () {
     try {
-        wakeWispServer(localStorage.getItem("proxServer") ?? DEFAULT_WISP);
+        // initializeWithBestServer() below performs the Wisp connectivity check.
         await initializeWithBestServer();
 
         if (!("serviceWorker" in navigator)) {
