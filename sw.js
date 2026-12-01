@@ -74,8 +74,8 @@ self.$scramjet = {
 };
 
 importScripts("https://cdn.jsdelivr.net/gh/Destroyed12121/Staticsj@main/JS/scramjet.all.js");
-// Pinned to match your local bareworker.js (v2.1.7)
-importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/index.js");
+// Keep the BareMux service-worker API aligned with bareworker.js (v2.1.9).
+importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.9/dist/index.js");
 
 const { ScramjetServiceWorker } = $scramjetLoadWorker();
 const scramjet = new ScramjetServiceWorker({
