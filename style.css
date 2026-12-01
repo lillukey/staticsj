@@ -73,3 +73,26 @@ input.bar::placeholder{color:var(--muted)}
 .toggle-switch.active .toggle-knob{transform:translateX(18px)}
 .flex{display:flex}
 @media(max-width:560px){.tabs{padding-left:5px}.tab{min-width:120px}.nav{gap:4px;padding:8px}.nav button{width:32px;flex-basis:32px}.nav button:nth-last-child(2){display:none}}
+
+/* Timeout recovery: let users inspect a partially rendered page or verification screen. */
+#error .message-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+#continue-page-btn {
+    margin-top: 4px;
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: #fff;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#continue-page-btn:hover {
+    background: #f1f3f4;
+}
