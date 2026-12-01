@@ -268,10 +268,12 @@ async function initializeBrowser() {
     // Only accept "navigate" messages from the New Tab page (NT.html) inside one of our tabs
     window.addEventListener('message', (e) => {
         if (e.data?.type !== 'navigate' || typeof e.data.url !== 'string') return;
-        const fromNewTabPage = tabs.some(t =>
-            t.isNewTab && t.frame.frame.contentWindow === e.source
+        // The message source must be one of our browser tab frames.
+        // Do not depend on isNewTab: Scramjet can emit urlchange while NT.html initializes.
+        const fromBrowserTab = tabs.some(t =>
+            t.frame.frame.contentWindow === e.source
         );
-        if (fromNewTabPage) handleSubmit(e.data.url);
+        if (fromBrowserTab) handleSubmit(e.data.url);
     });
 
     createTab(true);
