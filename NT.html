@@ -149,14 +149,29 @@
     <i class="fa-solid fa-magnifying-glass"></i>
     <input type="text" id="searchInput" placeholder="Search Google or type a URL" autocomplete="off" aria-label="Search">
     <select id="engine" aria-label="Search engine">
-      <option value="https://www.google.com/search?q=" selected>Google</option>
+      <option value="https://www.google.com/search?q=">Google</option>
       <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
+      <option value="https://html.duckduckgo.com/html/?q=">DuckDuckGo HTML</option>
+      <option value="https://lite.duckduckgo.com/lite/?q=">DuckDuckGo Lite</option>
       <option value="https://search.brave.com/search?q=">Brave</option>
     </select>
   </form>
 
   <script>
     const $ = s => document.querySelector(s);
+    const engineSelect = $('#engine');
+    const DEFAULT_SEARCH_ENGINE = 'https://www.google.com/search?q=';
+    const savedEngine = localStorage.getItem('searchEngine');
+    engineSelect.value = [...engineSelect.options].some(option => option.value === savedEngine)
+      ? savedEngine
+      : DEFAULT_SEARCH_ENGINE;
+    if (!savedEngine || engineSelect.value !== savedEngine) {
+      localStorage.setItem('searchEngine', DEFAULT_SEARCH_ENGINE);
+    }
+    engineSelect.addEventListener('change', () => {
+      localStorage.setItem('searchEngine', engineSelect.value);
+    });
+
     const nav = url => {
       $('#loader').classList.add('show');
       window.parent?.postMessage({ type: 'navigate', url }, '*');
